@@ -1,3 +1,7 @@
+import { SGFiles } from './files.js';
+import { SGGroups } from './groups.js';
+import { SGLibrary } from './library.js';
+
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
     const modules = {
@@ -13,7 +17,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
-        enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
+        enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
 
     function validate(raw = {}) {
@@ -21,14 +25,15 @@ const SGCore = (() => {
             raw = {};
         const d = defaults();
         const out = { ...d };
-        for (const k of ['enabled', 'compact', 'hideScores', 'hideRaw', 'autoDetect', 'clean'])
+        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean'])
             if (typeof raw[k] === 'boolean')
                 out[k] = raw[k];
         out.title = str(raw.title || d.title, 80);
         out.theme = themes.includes(raw.theme) ? raw.theme : d.theme;
         out.mode = ['auto', 'solo', 'multi'].includes(raw.mode) ? raw.mode : 'auto';
         out.scope = raw.scope === 'card' ? 'card' : 'chat';
-        for (const [k, min, max] of [['avatarSize', 30, 72], ['opacity', 35, 100], ['blur', 0, 30], ['radius', 0, 28], ['keep', 0, 10]])
+        out.layout = raw.layout === 'little-hearts' ? 'little-hearts' : 'standard';
+        for (const [k, min, max] of [['avatarSize', 30, 72], ['opacity', 35, 100], ['blur', 0, 30], ['radius', 0, 28], ['renderDepth', 0, 100]])
             if (raw[k] !== undefined && Number.isFinite(+raw[k]))
                 out[k] = clamp(Math.round(+raw[k]), min, max);
         out.accent = color(raw.accent || d.accent);
@@ -48,9 +53,19 @@ const SGCore = (() => {
                 continue;
             seen.add(id);
             out.profiles.push({
-                id, name: str(p.name, 100).trim(), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(x => str(x, 100)).filter(Boolean).slice(0, 30), role: ['main', 'player', 'npc', 'child'].includes(p.role) ? p.role : 'npc', color: color(p.color), avatar: typeof p.avatar === 'string' && /^data:image\/(webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(p.avatar) && p.avatar.length < 400000 ? p.avatar : '', pin: !!p.pin
+                id, name: str(p.name, 100).trim(), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(x => str(x, 100)).filter(Boolean).slice(0, 30), role: ['main', 'player', 'npc', 'child'].includes(p.role) ? p.role : 'npc', color: color(p.color), avatar: typeof p.avatar === 'string' && /^data:image\/(webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(p.avatar) && p.avatar.length < 400000 ? p.avatar : '', pin: !!p.pin,
+                avatarFile: SGFiles.reference(p.avatarFile),
+                display: Object.hasOwn(SGGroups.displays, p.display) ? p.display : p.pin || p.role === 'main' ? 'main' : 'scene',
+                groupId: str(p.groupId, 100), order: SGGroups.order(p.order),
+                libraryId: SGLibrary.safeId(p.libraryId),
+                avatarBinding: SGLibrary.binding(p.avatarBinding)
             });
         }
+        if (out.layout === 'little-hearts' && !Array.isArray(raw.groups)) {
+            const legacy = SGGroups.legacy(out.profiles, norm);
+            return validate({ ...raw, ...legacy, layout: out.layout });
+        }
+        out.groups = SGGroups.validate(raw.groups, out.profiles);
         out.ignored = (Array.isArray(raw.ignored) ? raw.ignored : []).map(norm).slice(0, 300);
         if (Array.isArray(raw.metrics)) {
             out.metrics = [];
@@ -94,8 +109,24 @@ const SGCore = (() => {
         return name ? { name, original, mood, clothes, pose } : null;
     }
 
-    function parse(raw, cfg = defaults()) {
-        const blocks = [...String(raw || '').matchAll(blockRegex(cfg.tag))];
+    function extraBlocks(message) {
+        return typeof message?.extra?.extblocks === 'string' ? message.extra.extblocks : '';
+    }
+
+    function parse(raw, cfg = defaults(), extra = '') {
+        const pattern = blockRegex(cfg.tag);
+        const inline = [...String(raw || '').matchAll(pattern)];
+        const blocks = inline.slice();
+        if (extra) {
+            const fingerprint = block => block[1].replace(/\r\n/g, '\n').trim();
+            const seen = new Set(inline.map(fingerprint));
+            for (const block of extra.matchAll(pattern)) {
+                const key = fingerprint(block);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                blocks.push(block);
+            }
+        }
         if (!blocks.length)
             return null;
         const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], unknown: [] };
@@ -154,7 +185,8 @@ const SGCore = (() => {
                     result.unknown.push(line);
             }
         }
-        return result.scenes.length || result.updates.length || Object.keys(result).some(k => !['scenes', 'updates', 'unknown'].includes(k) && result[k].length) ? result : null;
+        if (!result.scenes.length && !result.updates.length && !Object.keys(result).some(k => k !== 'unknown' && result[k].length)) return null;
+        return { ...result, rawBlocks: blocks.map(block => block[0]), inline: inline.length, external: blocks.length - inline.length };
     }
 
     function worldParts(world) {
@@ -181,6 +213,8 @@ const SGCore = (() => {
     function createHistory(cfg, read, seeds) {
         const known = new Map();
         const names = new Map();
+        const ambiguous = new Set();
+        const featured = new Set();
         const ignored = new Set(cfg.ignored);
         const metrics = new Map();
         const appearances = new Map();
@@ -188,6 +222,9 @@ const SGCore = (() => {
         const history = [];
         const entries = [];
         const records = new Map();
+        const posts = [];
+        const inlineMessages = new Map();
+        let externalBlocks = 0;
         for (const metric of cfg.metrics) {
             for (const name of [metric.id, metric.name]) {
                 if (!metrics.has(norm(name)))
@@ -197,13 +234,16 @@ const SGCore = (() => {
 
         function register(profile, entry) {
             known.set(profile.id, profile);
+            if (SGGroups.display(profile) === 'main') featured.add(profile.id);
             if (entry) {
                 entry.profiles.push(profile.id);
             }
             for (const name of [profile.id, profile.name, ...profile.aliases]) {
                 const key = norm(name);
-                if (names.has(key))
+                if (names.has(key)) {
+                    if (!entry && names.get(key) !== profile.id) ambiguous.add(key);
                     continue;
+                }
                 names.set(key, profile.id);
                 entry?.names.push(key);
             }
@@ -214,9 +254,10 @@ const SGCore = (() => {
         for (const profile of seeds) {
             const key = norm(profile.name);
             const id = names.get(key);
+            if (ambiguous.has(key)) continue;
             if (id) {
                 const saved = known.get(id);
-                if (profile.fallback && !saved.avatar)
+                if (profile.fallback && !saved.avatar && !saved.avatarFile)
                     known.set(id, { ...saved, fallback: profile.fallback });
             }
             else if (!ignored.has(key)) {
@@ -226,7 +267,7 @@ const SGCore = (() => {
 
         function resolve(name, entry) {
             const key = norm(cleanName(name));
-            if (!key || ignored.has(key))
+            if (!key || ignored.has(key) || ambiguous.has(key))
                 return null;
             if (names.has(key))
                 return names.get(key);
@@ -257,11 +298,18 @@ const SGCore = (() => {
             const i = entries.length;
             const raw = message?.mes;
             const role = Number(Boolean(message?.is_user)) + 2 * Number(Boolean(message?.is_system));
-            const entry = { message, raw, role };
+            const extra = extraBlocks(message);
+            const entry = { message, raw, role, extra };
             entries.push(entry);
-            const parsed = message && !role ? read(message) : null;
-            if (!parsed)
-                return;
+            if (message && !(role & 2)) posts.push(i);
+            const parsed = message && !(role & 2) && (!role || extra) ? read(message) : null;
+            if (!parsed) return;
+            if (!role && parsed.inline && typeof raw === 'string') {
+                entry.inline = raw.trim();
+                inlineMessages.set(entry.inline, (inlineMessages.get(entry.inline) ?? 0) + 1);
+            }
+            entry.external = parsed.external;
+            externalBlocks += entry.external;
             Object.assign(entry, { profiles: [], names: [], appearances: [], scores: [], historyStart: history.length });
             const scenes = parsed.scenes.map(scene => ({
                 ...scene,
@@ -291,7 +339,7 @@ const SGCore = (() => {
                 }
             }
             records.set(i, {
-                ...parsed, raw, scenes, last: at(appearances, i), scores: at(scores, i),
+                ...parsed, scenes, last: at(appearances, i), scores: at(scores, i),
                 series: {
                     get(key) {
                         const timeline = scores.get(key);
@@ -311,12 +359,20 @@ const SGCore = (() => {
         function truncate(length) {
             while (entries.length > length) {
                 const entry = entries.pop();
-                if (!entry.profiles)
-                    continue;
+                if (posts.at(-1) === entries.length) posts.pop();
+                if (!entry.profiles) continue;
+                externalBlocks -= entry.external;
+                if (entry.inline) {
+                    const count = inlineMessages.get(entry.inline);
+                    if (count === 1) inlineMessages.delete(entry.inline);
+                    else inlineMessages.set(entry.inline, count - 1);
+                }
                 records.delete(entries.length);
                 history.length = entry.historyStart;
-                for (const id of entry.profiles)
+                for (const id of entry.profiles) {
                     known.delete(id);
+                    featured.delete(id);
+                }
                 for (const key of entry.names)
                     names.delete(key);
                 for (const [timelines, keys] of [[appearances, entry.appearances], [scores, entry.scores]]) {
@@ -332,55 +388,95 @@ const SGCore = (() => {
 
         function matches(i, message) {
             const before = entries[i];
-            return before?.message === message && before?.raw === message?.mes
+            return before?.message === message && before?.raw === message?.mes && before?.extra === extraBlocks(message)
                 && before?.role === Number(Boolean(message?.is_user)) + 2 * Number(Boolean(message?.is_system));
         }
 
-        function sync(chat, touched, checkOrder) {
+        function sync(chat, touched, checkOrder, shouldYield = () => false) {
             let start = Math.min(entries.length, chat.length);
+            let checked = 0;
             if (checkOrder) {
                 let i = 0;
-                while (i < start && matches(i, chat[i]))
+                while (i < start) {
+                    checked++;
+                    if (!matches(i, chat[i])) break;
                     i++;
+                }
                 start = i;
-            }
-            else {
+            } else {
                 for (const i of touched) {
-                    if (i >= 0 && i < start && !matches(i, chat[i]))
-                        start = i;
+                    if (i < 0 || i >= start) continue;
+                    checked++;
+                    if (!matches(i, chat[i])) start = i;
                 }
             }
+            const rewound = entries.length - start;
             truncate(start);
-            for (let i = start; i < chat.length; i++)
-                append(chat[i]);
+            let end = start;
+            while (end < chat.length) {
+                append(chat[end++]);
+                if (shouldYield(end - start)) break;
+            }
+            return { checked, rewound, processed: end - start, pending: end < chat.length };
         }
-        return { known, records, sync };
+
+        return {
+            known, records, sync, matches,
+            castFor() {
+                return SGGroups.sorted([...featured].map(id => known.get(id)));
+            },
+            get indexed() { return entries.length; },
+            get externalBlocks() { return externalBlocks; },
+            oldestPost(depth) { return depth ? (posts.at(-depth) ?? posts[0] ?? 0) : 0; },
+            hasInlineMessage(text) { return inlineMessages.has(text.trim()); },
+        };
     }
 
-    function cleanMessages(messages, cfg) {
-        if (!Array.isArray(messages))
-            return { messages, removed: 0 };
-        let remaining = cfg.keep, removed = 0;
-        const copy = messages.slice();
-        for (let i = copy.length - 1; i >= 0; i--) {
-            const m = copy[i];
-            if (!m || !(m.role === 'assistant' || m.role === 2) || typeof m.content !== 'string')
-                continue;
-            const hits = [...m.content.matchAll(blockRegex(cfg.tag))];
-            if (!hits.length)
-                continue;
+    function cleanMessages(messages, cfg, isInlineMessage) {
+        if (!Array.isArray(messages)) return { messages, removed: 0, kept: 0 };
+
+        // Skip code samples and malformed/nested tags. Match only standalone blocks.
+        const tag = /^[a-z][a-z0-9_-]{0,30}$/i.test(cfg.tag) ? cfg.tag : 'infoblock';
+        const tagTokens = new RegExp('</?' + tag + '(?=[\\s/>])', 'gi');
+        const pattern = blockRegex(tag);
+        let remaining = 2;
+        let removed = 0;
+        let kept = 0;
+        let copy = messages;
+        for (let i = messages.length - 1; i >= 0; i--) {
+            const message = messages[i];
+            const text = message?.content;
+            if (!(message?.role === 'assistant' || message?.role === 2) || typeof text !== 'string'
+                || !isInlineMessage(text) || /```|~~~|<!--/.test(text)) continue;
+            const hits = [...text.matchAll(pattern)];
+            if (!hits.length) continue;
+            const safe = [...text.matchAll(tagTokens)].length === hits.length * 2
+                && hits.every(hit => {
+                    const end = hit.index + hit[0].length;
+                    const before = text.slice(text.lastIndexOf('\n', hit.index - 1) + 1, hit.index);
+                    const after = text.slice(end).split('\n', 1)[0];
+                    const opening = hit[0].slice(0, hit[0].indexOf('>'));
+                    return !before.trim() && !after.trim() && !opening.endsWith('/')
+                        && [...hit[0].matchAll(tagTokens)].length === 2;
+                });
+            if (!safe) continue;
             const drop = Math.max(0, hits.length - remaining);
             remaining = Math.max(0, remaining - hits.length);
-            if (!drop)
+            let content = text;
+            if (drop) {
+                let index = 0;
+                content = text.replace(pattern, match => index++ < drop ? '' : match);
+            }
+            if (!drop || !content.trim()) {
+                kept += hits.length;
                 continue;
-            let count = 0;
-            const content = m.content.replace(blockRegex(cfg.tag), (whole) => count++ < drop ? '' : whole);
-            if (!content.trim())
-                continue;
-            copy[i] = { ...m, content };
+            }
+            if (copy === messages) copy = messages.slice();
+            copy[i] = { ...message, content };
+            kept += hits.length - drop;
             removed += drop;
         }
-        return { messages: copy, removed };
+        return { messages: copy, removed, kept };
     }
 
     function prompt(cfg) {
@@ -407,7 +503,7 @@ const SGCore = (() => {
         return lines.join('\n');
     }
     return {
-        themes, modules, sections, norm, cleanName, defaults, validate, blockRegex, parse, worldParts, createHistory, cleanMessages, prompt
+        themes, modules, sections, norm, cleanName, defaults, validate, blockRegex, parse, extraBlocks, worldParts, createHistory, cleanMessages, prompt
     };
 })();
 export { SGCore };

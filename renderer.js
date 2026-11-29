@@ -1,4 +1,9 @@
 import { SGCore } from './core.js';
+import { SGFiles } from './files.js';
+import { SGGroups } from './groups.js';
+import { SGLibrary } from './library.js';
+import { SGProfiles } from './profiles.js';
+import { SGData } from './data.js';
 
 function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const doc = host.document;
@@ -37,7 +42,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const themeNames = { dark: 'Dark Glass', higanbana: 'Higanbana', otome: 'Sweet Otome', minimal: 'Minimal' };
     const roleNames = { main: 'Основной', player: 'Игрок', npc: 'NPC', child: 'Ребёнок' };
     const icons = {
-        gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>', scene: '<path d="M8 3l4 2 4-2 5 4-3 4-2-1v11H8V10l-2 1-3-4z"/>', cast: '<circle cx="9" cy="7" r="3"/><circle cx="17" cy="10" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 15a4 4 0 0 1 5 4v1"/>', events: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/>', chat: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 0 1 7-13h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+        scene: '<path d="M8 3l4 2 4-2 5 4-3 4-2-1v11H8V10l-2 1-3-4z"/>', cast: '<circle cx="9" cy="7" r="3"/><circle cx="17" cy="10" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 15a4 4 0 0 1 5 4v1"/>', events: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/>', chat: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 0 1 7-13h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
     };
 
     function icon(k) {
@@ -56,77 +61,544 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     let chatData = null;
     let checkOrder = true;
     const touched = new Set();
-    const rowIds = new WeakMap();
     let indexedRevision = -1;
-    let launcherRevision = -1;
+    let wandItem = null;
+    let refreshPeople = false;
+    const pendingAvatars = new WeakMap();
+    const avatarObserver = typeof host.IntersectionObserver === 'function'
+        ? new host.IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const image = entry.target;
+                const source = pendingAvatars.get(image);
+                avatarObserver.unobserve(image);
+                pendingAvatars.delete(image);
+                if (image.isConnected && source) image.src = source;
+            }
+        }, { rootMargin: '160px' }) : null;
+    const performanceStats = { hits: 0, misses: 0, samples: [], last: null };
     let indexKey = '';
     let seedKey = '';
-    let cfg = C.defaults(), chatKey = '', cardKey = '', storageKey = '', scopeKey = '', lastBuild = { known: new Map(), records: new Map() }, revision = 0, frame = null, stopped = false, settings = null, settingsTab = 'main', status = '', launcher = null, area = null, observer = null, cache = new WeakMap(), parseKey = '', generation = null, lastClean = 'Не запускалась';
+    let cfg = C.defaults(), chatKey = '', cardKey = '', storageKey = '', profileFallbackKey = '', cardProfile = C.defaults(), chatProfile = C.defaults(), legacyAppearance = null, lastBuild = { known: new Map(), records: new Map() }, revision = 0, frame = null, stopped = false, settings = null, settingsTab = 'main', status = '', area = null, observer = null, cache = new WeakMap(), parseKey = '', generation = null, lastClean = 'Не запускалась';
     const widgets = new Map(), subs = [];
 
-    function get(key) {
+    let databaseRequest;
+    let profileReady = false;
+    let profileReadFailed = false;
+    let profileLoad;
+    let saveSequence = 0;
+
+    function legacyValue(key) {
         try {
             return host.localStorage.getItem(PREFIX + key);
-        }
-        catch {
+        } catch {
             return null;
         }
     }
 
-    function put(key, value) {
-        try {
-            host.localStorage.setItem(PREFIX + key, value);
-            return true;
+    function database() {
+        if (!databaseRequest) {
+            databaseRequest = new Promise((resolve, reject) => {
+                const request = host.indexedDB.open('StoryGlass', 1);
+                request.onupgradeneeded = () => request.result.createObjectStore('profiles');
+                request.onsuccess = () => {
+                    const db = request.result;
+                    db.onversionchange = () => {
+                        db.close();
+                        databaseRequest = undefined;
+                    };
+                    resolve(db);
+                };
+                request.onerror = () => reject(request.error);
+                request.onblocked = () => reject(new Error('База Story Glass занята другой вкладкой.'));
+            }).catch(error => {
+                databaseRequest = undefined;
+                throw error;
+            });
         }
-        catch {
-            return false;
+        return databaseRequest;
+    }
+
+    const imageFiles = SGFiles.imageStore(host, ctx);
+    const settingsNamespace = 'StoryGlass';
+    let saveQueue = Promise.resolve();
+    let legacyProfile = false;
+
+    function serverEntries() {
+        return ctx()?.extensionSettings?.[settingsNamespace]?.entries;
+    }
+
+    async function readLegacy(key) {
+        try {
+            const db = await database();
+            const stored = await new Promise((resolve, reject) => {
+                const request = db.transaction('profiles').objectStore('profiles').get(PREFIX + key);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            if (stored != null) return { value: stored, source: 'idb' };
+        } catch { }
+        const previous = legacyValue(key);
+        return { value: previous, source: previous == null ? '' : 'local' };
+    }
+
+    async function readValue(key) {
+        const values = serverEntries();
+        if (values && Object.hasOwn(values, key)) return values[key];
+        return (await readLegacy(key)).value;
+    }
+
+    async function backupLegacy(key, blob) {
+        const db = await database();
+        const backup = PREFIX + 'backup:' + key;
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction('profiles', 'readwrite');
+            tx.oncomplete = resolve;
+            tx.onabort = () => reject(tx.error || new Error('Резервная копия не сохранилась.'));
+            tx.objectStore('profiles').put(blob, backup);
+        });
+        const saved = (await readLegacy('backup:' + key)).value;
+        if (!(saved instanceof host.Blob) || await SGFiles.hash(new Uint8Array(await saved.arrayBuffer()))
+            !== await SGFiles.hash(new Uint8Array(await blob.arrayBuffer()))) throw new Error('Не удалось проверить резервную копию.');
+    }
+
+    function hasInlineAvatar(value) {
+        if (typeof value === 'string') return /^data:image\//i.test(value);
+        return value && typeof value === 'object' && Object.values(value).some(hasInlineAvatar);
+    }
+
+    function writeValues(entries, verify = false, raw = false) {
+        if (!raw) entries = storageEntries(entries);
+        entries = entries.map(([key, value]) => {
+            const snapshot = structuredClone(key.startsWith('profile:') && value?.profiles
+                ? SGLibrary.slim(value) : value);
+            if (snapshot?.profiles) {
+                for (const person of snapshot.profiles) {
+                    if (!person.avatar) delete person.avatar;
+                }
+            }
+            return [key, snapshot];
+        });
+        const operation = saveQueue.then(async () => {
+            const c = ctx();
+            if (!c?.extensionSettings || !c.saveSettingsDebounced) throw new Error('SillyTavern ещё не загрузил настройки.');
+            const namespace = c.extensionSettings[settingsNamespace] ??= { entries: {} };
+            const values = namespace.entries ??= {};
+            const previous = new Map();
+            for (const [key, value] of entries) {
+                if (hasInlineAvatar(value)) throw new Error('Сначала перенесите аватарки в разделе «Профиль».');
+                previous.set(key, values[key]);
+            }
+            for (const [key, value] of entries) values[key] = value;
+            c.saveSettingsDebounced();
+            if (!verify) return;
+            try {
+                for (let attempt = 0; attempt < 8; attempt++) {
+                    if (attempt > 0) await new Promise(resolve => host.setTimeout(resolve, 450));
+                    const response = await host.fetch('/api/settings/get', {
+                        method: 'POST', headers: c.getRequestHeaders(), body: '{}', cache: 'no-store',
+                        signal: AbortSignal.timeout(5000),
+                    });
+                    if (!response.ok) throw new Error('Не удалось проверить настройки на сервере.');
+                    const data = await response.json();
+                    const persisted = JSON.parse(data.settings).extension_settings?.[settingsNamespace]?.entries;
+                    if (persisted && entries.every(([key, value]) => JSON.stringify(persisted[key]) === JSON.stringify(value))) return;
+                }
+                throw new Error('SillyTavern не подтвердил запись настроек. Исходный профиль сохранён.');
+            } catch (error) {
+                for (const [key, value] of previous) {
+                    if (value === undefined) delete values[key];
+                    else values[key] = value;
+                }
+                c.saveSettingsDebounced();
+                throw error;
+            }
+        });
+        saveQueue = operation.catch(() => {});
+        return operation;
+    }
+
+    const globalLibraryKey = 'global:characters';
+    let appearance = SGLibrary.overrides();
+    let nativeModule;
+    let latestPersona = '';
+    let nativeObserver;
+    let personaListObserver;
+    let nativeCatalog = { personas: [], cards: [] };
+    const nativeRevisions = new Map();
+    let nativeTimestamp = 0;
+    const appearanceKey = SGProfiles.appearanceKey;
+
+    let cachedLibraryValue;
+    let cachedLibrary = SGLibrary.validate();
+    let cachedEntries = new Map();
+
+    function library() {
+        const stored = serverEntries()?.[globalLibraryKey];
+        if (stored !== cachedLibraryValue) {
+            cachedLibraryValue = stored;
+            cachedLibrary = SGLibrary.validate(stored);
+            cachedEntries = new Map(cachedLibrary.characters.map(person => [person.id, person]));
+        }
+        return cachedLibrary;
+    }
+
+    function libraryEntries(source = library()) {
+        return new Map(source.characters.map(person => [person.id, person]));
+    }
+
+    function activePersona(c = ctx()) {
+        return SGLibrary.nativeId(nativeModule?.user_avatar || latestPersona || c?.user_avatar || c?.userAvatar);
+    }
+
+    function hydrateProfile(raw, source = library()) {
+        if (!raw || !Array.isArray(raw.profiles)) return raw;
+        const entries = libraryEntries(source);
+        return { ...raw, profiles: raw.profiles.map(person => SGLibrary.hydrate(person, entries)) };
+    }
+
+    function refreshNative(id, kind) {
+        nativeCatalog = SGLibrary.catalog(ctx());
+        if (kind) {
+            const revision = nativeTimestamp = Math.max(Date.now(), nativeTimestamp + 1);
+            if (SGLibrary.nativeId(id)) nativeRevisions.set(kind + ':' + id, revision);
+            else {
+                const entries = kind === 'persona' ? nativeCatalog.personas : nativeCatalog.cards;
+                for (const item of entries) nativeRevisions.set(kind + ':' + item.id, revision);
+            }
+        }
+        revision++;
+        schedule();
+    }
+
+    function remapCard(oldValue, newValue) {
+        const oldId = SGLibrary.nativeId(oldValue), newId = SGLibrary.nativeId(newValue);
+        refreshNative(newId, 'card');
+        if (!oldId || !newId || oldId === newId) return;
+        const source = library();
+        const replace = binding => binding?.kind === 'card' && binding.id === oldId
+            ? { kind: 'card', id: newId } : binding;
+        const characters = source.characters.map(person => {
+            const binding = replace(person.avatarBinding);
+            return binding === person.avatarBinding ? person : { ...person, avatarBinding: binding };
+        });
+        const previousOwner = SGProfiles.cardId(oldId), newOwner = SGProfiles.cardId(newId);
+        const previousCard = serverEntries()?.['locator:card:' + previousOwner] || previousOwner;
+        const entries = [['locator:card:' + newOwner, previousCard]];
+        if (characters.some((person, i) => person !== source.characters[i])) {
+            entries.push([globalLibraryKey, { ...source, characters }]);
+        }
+        for (const [key, value] of Object.entries(serverEntries() ?? {})) {
+            if (!key.startsWith('chat-avatars:')) continue;
+            const next = SGLibrary.overrides(value);
+            let changed = false;
+            for (const item of Object.values(next.people)) {
+                const binding = replace(item.binding);
+                changed ||= binding !== item.binding;
+                item.binding = binding;
+            }
+            if (changed) entries.push([key, next]);
+        }
+        writeValues(entries, true).then(() => {
+            if (stopped || !profileReady) return;
+            chatKey = '';
+            schedule();
+        }).catch(error => console.warn('[Story Glass] Native card binding:', error));
+    }
+
+    function initNative(c) {
+        nativeCatalog = SGLibrary.catalog(c);
+        if (!activePersona(c)) {
+            // The release build exposes the active avatar as a live module export.
+            import(new URL('scripts/personas.js', doc.baseURI).href).then(module => {
+                if (!stopped) {
+                    nativeModule = module;
+                    refreshNative();
+                }
+            }).catch(() => {});
+        }
+        on(c, 'PERSONA_CHANGED', id => {
+            latestPersona = SGLibrary.nativeId(id);
+            refreshNative();
+        });
+        on(c, 'PERSONA_UPDATED', id => refreshNative(id?.avatarId ?? id, 'persona'));
+        for (const event of ['PERSONA_CREATED', 'PERSONA_RENAMED', 'PERSONA_DELETED']) {
+            on(c, event, () => refreshNative());
+        }
+        on(c, 'CHARACTER_EDITED', event => refreshNative(event?.detail?.character?.avatar, 'card'));
+        on(c, 'CHARACTER_RENAMED', remapCard);
+        for (const event of ['CHARACTER_DELETED', 'CHARACTER_DUPLICATED']) {
+            on(c, event, () => refreshNative());
+        }
+        on(c, 'APP_READY', () => refreshNative());
+    }
+
+    function observeNativeAvatars(chat) {
+        nativeObserver?.disconnect();
+        nativeObserver = new host.MutationObserver(records => {
+            for (const record of records) {
+                const image = record.target;
+                if (!image.matches('.mes .avatar img')) continue;
+                // Native replacements may refresh the same filenames, including inactive fixed personas.
+                if (record.oldValue === image.getAttribute('src')) {
+                    refreshNative('', 'persona');
+                    break;
+                }
+                if (image.closest('.mes')?.getAttribute('is_user') === 'true') {
+                    refreshNative();
+                    break;
+                }
+            }
+        });
+        nativeObserver.observe(chat, { subtree: true, attributes: true, attributeFilter: ['src'], attributeOldValue: true });
+
+        if (!personaListObserver) {
+            const list = doc.getElementById('user_avatar_block');
+            if (!list) return;
+            personaListObserver = new host.MutationObserver(records => {
+                if (records.some(record => record.addedNodes.length)) refreshNative('', 'persona');
+            });
+            personaListObserver.observe(list, { childList: true, subtree: true });
         }
     }
 
+    async function stageLibrary(profile, imported = false, playerOverride) {
+        const source = library();
+        const staged = await SGLibrary.adopt(profile, source, SGFiles.hash, C.norm);
+        const entries = libraryEntries(staged.library);
+        const nextAppearance = SGLibrary.overrides(appearance);
+        if (imported && playerOverride !== undefined) nextAppearance.player = playerOverride ? SGLibrary.binding(playerOverride) : null;
+        if (imported) {
+            for (const person of staged.profile.profiles) {
+                const shared = entries.get(person.libraryId);
+                const source = SGLibrary.binding(person.avatarBinding);
+                const explicit = source.kind !== 'auto' || person.avatarFile;
+                if (explicit && (JSON.stringify(source) !== JSON.stringify(shared.avatarBinding)
+                    || person.avatarFile?.hash !== shared.avatarFile?.hash)) {
+                    nextAppearance.people[SGLibrary.overrideKey(person)] = { binding: source, file: person.avatarFile || null };
+                }
+            }
+        }
+        return {
+            library: staged.library,
+            profile: C.validate(hydrateProfile(staged.profile, staged.library)),
+            appearance: nextAppearance,
+        };
+    }
+
+    function avatarSource(person) {
+        const player = library().playerBinding;
+        const candidate = person?.fallback?.startsWith('/characters/')
+            ? { ...person, fallback: SGLibrary.nativePath('card', decodeURIComponent(person.fallback.slice(12)), nativeRevisions) }
+            : person;
+        return SGLibrary.choose(candidate, {
+            entries: cachedEntries, appearance, player,
+            active: activePersona(), catalog: nativeCatalog, revisions: nativeRevisions,
+        });
+    }
+
+
+    function readProfile(value, scope) {
+        let raw = {};
+        try {
+            raw = typeof value === 'string' ? JSON.parse(value) : value;
+        } catch { }
+        return C.validate({ ...hydrateProfile(raw), scope });
+    }
+
+    function showStatus(message) {
+        status = message;
+        if (settings) settings.info.textContent = message;
+    }
+
+    function storageError(error) {
+        return error?.name === 'QuotaExceededError'
+            ? 'Браузер не выделил место для профиля Story Glass.'
+            : 'Хранилище Story Glass в браузере недоступно.';
+    }
+
     function keyFor(c) {
-        const ch = c.characters?.[c.characterId];
-        const group = c.groupId;
-        const card = group != null ? 'group:' + group : 'card:' + (ch?.avatar || c.characterId || c.name2 || 'unknown');
-        const id = typeof c.getCurrentChatId === 'function' ? c.getCurrentChatId() : ch?.chat;
-        return { card, chat: id != null && id !== '' ? card + '|chat:' + id : card + '|chat:default' };
+        return SGProfiles.identity(c, serverEntries());
+    }
+
+    function profileSnapshot(profile) {
+        return SGLibrary.slim(structuredClone(profile));
+    }
+
+    function globalBaseline() {
+        const defaults = SGProfiles.defaults(serverEntries()?.[SGProfiles.globalKey]);
+        return C.validate({ ...C.defaults(), ...defaults, scope: 'card' });
+    }
+
+    function storageEntries(entries) {
+        const k = keyFor(ctx());
+        const result = new Map(entries);
+        const values = serverEntries() ?? {};
+        const hasChat = k.chat && (result.has(SGProfiles.chatKey(k.chat)) || result.has(appearanceKey(k.chat)));
+        if (hasChat) {
+            const look = appearanceKey(k.chat);
+            if (legacyAppearance && !result.has(look) && !values[look]) result.set(look, appearance);
+            const loc = SGProfiles.locator(k.card, k.name);
+            result.set(loc, { ...values[loc], retired: false, id: k.chat, tag: k.tag || values[loc]?.tag || '' });
+            const key = SGProfiles.chatKey(k.chat);
+            if (!result.has(key) && !serverEntries()?.[key]) {
+                result.set(key, { parent: k.card, name: k.name, overrides: {} });
+            }
+        }
+        return [...result].map(([key, value]) => {
+            if (!value?.profiles) return [key, value];
+            if (key.startsWith('card-profile:')) {
+                const legacyKey = value.scope === cfg.scope ? profileFallbackKey : values[key]?.legacyKey;
+                return [key, { ...(legacyKey ? { legacyKey } : {}),
+                    overrides: SGProfiles.diff(profileSnapshot(globalBaseline()), profileSnapshot(value)) }];
+            }
+            if (key.startsWith('chat-profile:')) {
+                const legacyKey = profileFallbackKey || values[key]?.legacyKey;
+                return [key, { parent: k.card, name: k.name, ...(legacyKey ? { legacyKey } : {}),
+                    overrides: SGProfiles.diff(profileSnapshot(cardProfile), profileSnapshot(value)) }];
+            }
+            return [key, value];
+        });
+    }
+
+    async function oldCard(k) {
+        for (const owner of new Set([k.card, k.owner])) {
+            const key = 'profile:' + owner;
+            const value = await readValue(key);
+            if (value != null) return { key, value };
+        }
+        return null;
+    }
+
+    async function oldChat(k) {
+        const location = serverEntries()?.[SGProfiles.locator(k.card, k.name)];
+        if (location?.retired) return null;
+        const aliases = location?.legacyNames ?? [];
+        const filenames = new Set([...SGProfiles.legacyNames(k), ...aliases.flatMap(name => [name, name + '.jsonl'])]);
+        for (const owner of new Set([k.card, k.owner])) {
+            for (const name of filenames) {
+                const id = owner + '|chat:' + name;
+                const oldScope = await readValue('scope:' + id);
+                const avatars = serverEntries()?.[appearanceKey(id)];
+                const key = 'profile:' + id;
+                const value = oldScope === 'card' ? null : await readValue(key);
+                if (value != null || avatars != null) return { key, value, avatars };
+            }
+        }
+        return null;
     }
 
     function load(c) {
         const k = keyFor(c);
-        if (chatKey === k.chat)
-            return;
+        if (chatKey === k.chat && cardKey === k.card) return profileReady;
         closeSettings();
         clear();
         chatKey = k.chat;
         cardKey = k.card;
-        scopeKey = 'scope:' + chatKey;
-        const scope = (get(scopeKey) || get('default-scope:' + cardKey)) === 'card' ? 'card' : 'chat';
-        storageKey = 'profile:' + (scope === 'card' ? cardKey : chatKey);
-        let raw = {};
-        try {
-            raw = JSON.parse(get(storageKey) || '{}');
-        }
-        catch { }
-        cfg = C.validate({ ...raw, scope });
+        storageKey = '';
+        profileReady = false;
+        profileReadFailed = false;
+        profileFallbackKey = '';
+        status = '';
         revision++;
-        cache = new WeakMap();
+        performanceStats.hits = 0;
+        performanceStats.misses = 0;
+        performanceStats.samples.length = 0;
+        performanceStats.last = null;
         chatData = null;
         checkOrder = true;
+        touched.clear();
         lastBuild = { known: new Map(), records: new Map() };
         lastClean = 'Не запускалась';
+        refreshPeople = false;
+        if (!k.chat) { profileLoad = Promise.resolve(); return false; }
+
+        const isCurrent = () => {
+            const now = keyFor(ctx());
+            return !stopped && profileLoad === pending && now.chat === k.chat && now.card === k.card;
+        };
+        const pending = (async () => {
+            const values = serverEntries() ?? {};
+            const cardRecord = values[SGProfiles.cardKey(k.card)];
+            const chatRecord = values[SGProfiles.chatKey(k.chat)];
+            try {
+                const [previousCard, previousChat] = await Promise.all([
+                    cardRecord ? null : oldCard(k),
+                    chatRecord ? null : oldChat(k),
+                ]);
+                if (!isCurrent()) return;
+                const source = profileSnapshot(globalBaseline());
+                cardProfile = cardRecord ? readProfile(SGProfiles.apply(source, cardRecord.overrides), 'card')
+                    : previousCard ? readProfile(previousCard.value, 'card') : globalBaseline();
+                const chatValue = chatRecord?.parent === k.card
+                    ? SGProfiles.apply(profileSnapshot(cardProfile), chatRecord.overrides)
+                    : previousChat?.value;
+                chatProfile = chatValue != null ? readProfile(chatValue, 'chat') : { ...cardProfile, scope: 'chat' };
+                const hasOverrides = Boolean(chatRecord?.overrides && Object.keys(chatRecord.overrides).length || previousChat?.value != null);
+                cfg = hasOverrides ? chatProfile : cardProfile;
+                storageKey = hasOverrides ? SGProfiles.chatKey(k.chat) : SGProfiles.cardKey(k.card);
+                appearance = SGLibrary.overrides(values[appearanceKey(k.chat)] ?? previousChat?.avatars);
+                legacyAppearance = previousChat?.avatars ?? null;
+                profileFallbackKey = hasOverrides ? previousChat?.key || chatRecord?.legacyKey || ''
+                    : previousCard?.key || cardRecord?.legacyKey || '';
+                legacyProfile = cfg.profiles.some(person => person.avatar) && Boolean(profileFallbackKey);
+                profileReady = true;
+                schedule();
+            } catch (error) {
+                if (!isCurrent()) return;
+                profileReadFailed = true;
+                console.warn('[Story Glass] Profile load:', error);
+                status = 'Не удалось прочитать настройки. Проверьте восстановление в менеджере данных.';
+                cfg = C.validate();
+                profileReady = true;
+                schedule();
+            }
+        })();
+        profileLoad = pending;
+        return false;
+    }
+
+    function adoptLayer(profile) {
+        if (profile.scope === 'chat') chatProfile = profile;
+        else {
+            const delta = SGProfiles.diff(profileSnapshot(cardProfile), profileSnapshot(chatProfile));
+            cardProfile = profile;
+            chatProfile = readProfile(SGProfiles.apply(profileSnapshot(cardProfile), delta), 'chat');
+        }
     }
 
     function save() {
-        const ok = put(storageKey, JSON.stringify(cfg));
-        status = ok ? 'Сохранено в этом браузере.' : 'Не удалось сохранить: хранилище переполнено или недоступно. Экспортируйте профиль.';
         revision++;
         schedule();
-        return ok;
+        if (!storageKey || profileReadFailed) {
+            showStatus('Хранилище недоступно. Изменения видны до обновления страницы. Профиль можно экспортировать.');
+            return;
+        }
+
+        if (cfg.profiles.some(person => person.avatar)) {
+            showStatus('Чтобы сохранить настройки, перенесите аватарки в разделе «Профиль».');
+            return;
+        }
+        const key = chatKey;
+        const sequence = ++saveSequence;
+        const snapshot = structuredClone(cfg);
+        adoptLayer(snapshot);
+        showStatus('Сохраняю профиль…');
+        const entries = [[storageKey, snapshot]];
+        if (legacyAppearance && !serverEntries()?.[appearanceKey(chatKey)]) entries.push([appearanceKey(chatKey), appearance]);
+        writeValues(entries, true).then(() => {
+            if (!stopped && chatKey === key && saveSequence === sequence) showStatus('Сохранено в настройках SillyTavern.');
+        }, error => {
+            if (!stopped && chatKey === key && saveSequence === sequence) {
+                showStatus(storageError(error) + ' Изменения видны до обновления страницы. Профиль можно экспортировать.');
+            }
+        });
     }
 
     function skin(e) {
         e.dataset.theme = cfg.theme;
         e.dataset.compact = String(cfg.compact);
+        e.dataset.blur = String(cfg.blurEnabled && cfg.blur > 0);
         e.style.setProperty('--sg-alpha', cfg.opacity / 100);
         e.style.setProperty('--sg-radius', cfg.radius + 'px');
         e.style.setProperty('--sg-blur', cfg.blur + 'px');
@@ -146,8 +618,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             res.push({ id: 'auto:' + C.norm(name), name, aliases: [], role, color: cfg.accent, avatar: '', fallback: img, pin: false, auto: true });
         };
         if (c.groupId == null)
-            make(char?.name || c.name2, 'main', char?.avatar && char.avatar !== 'none' ? '/characters/' + encodeURIComponent(char.avatar) : '');
-        make(c.name1, 'player', typeof c.user_avatar === 'string' && c.user_avatar ? '/User Avatars/' + encodeURIComponent(c.user_avatar) : '');
+            make(char?.name || c.name2, cfg.layout === 'little-hearts' ? 'npc' : 'main', SGLibrary.nativePath('card', char?.avatar));
+        make(c.name1, 'player', '');
         return res;
     }
 
@@ -155,21 +627,41 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return lastBuild.known.get(id) || cfg.profiles.find(p => p.id === id);
     }
 
-    function avatar(p) {
-        const src = p?.avatar || p?.fallback;
-        const n = E(src ? 'img' : 'span', 'sg-avatar', src ? undefined : (p?.name || '?').slice(0, 2).toUpperCase());
-        if (src) {
-            n.src = src;
-            n.alt = p.name;
-            n.loading = 'lazy';
-            n.addEventListener('error', () => {
-                const f = E('span', 'sg-avatar', p.name.slice(0, 2).toUpperCase());
-                n.replaceWith(f);
+    function avatar(profile) {
+        const source = avatarSource(profile);
+        const policy = profile && (appearance.people[SGLibrary.overrideKey(profile)]?.binding || profile.avatarBinding);
+        if (policy?.kind === 'none') return E('span', 'sg-avatar-none');
+        const initials = (profile?.name || '?').slice(0, 2).toUpperCase();
+        const placeholder = () => E('span', 'sg-avatar', initials);
+        const image = source ? E('img', 'sg-avatar') : placeholder();
+        if (profile?.color) image.style.setProperty('--sg-pcolor', profile.color);
+        if (source) {
+            image.alt = profile.name;
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.width = cfg.avatarSize;
+            image.height = cfg.avatarSize;
+            image.addEventListener('error', () => {
+                const fallback = placeholder();
+                if (profile.color) fallback.style.setProperty('--sg-pcolor', profile.color);
+                image.replaceWith(fallback);
             }, { once: true });
+            if (avatarObserver) {
+                pendingAvatars.set(image, source);
+                avatarObserver.observe(image);
+            } else {
+                image.src = source;
+            }
         }
-        if (p?.color)
-            n.style.setProperty('--sg-pcolor', p.color);
-        return n;
+        return image;
+    }
+
+    function releaseAvatars(element) {
+        if (!avatarObserver) return;
+        for (const image of element.querySelectorAll('img.sg-avatar:not([src])')) {
+            if (!pendingAvatars.delete(image)) continue;
+            avatarObserver.unobserve(image);
+        }
     }
 
     function metricBox(s, p, m, short = false) {
@@ -227,33 +719,54 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function render(v) {
         const { root, s } = v;
         skin(root);
+        releaseAvatars(root);
         root.replaceChildren();
+        root.dataset.layout = cfg.layout;
         const top = E('div', 'sg-grow');
         top.append(E('div', 'sg-title', cfg.title));
         const w = C.worldParts(s.scenes.at(-1)?.world);
         const time = ['date', 'time', 'weather'].filter(k => cfg.modules[k]).map(k => w[k]).filter(Boolean).join(' · ');
         if (time)
             top.append(note(time));
-        const gear = ib('gear', 'Настройки Story Glass', () => openSettings());
-        root.append(row(top, gear));
+        root.append(top);
         const present = new Set(s.scenes.flatMap(x => x.people.map(p => p.id)).filter(Boolean));
-        let cast = [...lastBuild.known.values()].filter(p => p.pin || present.has(p.id) || p.role === 'main' && s.last.has(p.id));
-        if (cfg.mode === 'solo') {
+        let cast = lastBuild.castFor();
+        if (cfg.layout === 'little-hearts') {
+            const leaders = new Set(['legacy-SU', 'legacy-GO', 'legacy-GE', 'legacy-TO']
+                .map(id => cfg.groups.find(group => group.id === id)?.leaderId).filter(Boolean));
+            if (leaders.size) cast = cast.filter(person => leaders.has(person.id));
+        }
+        if (cfg.mode === 'solo' && cfg.layout !== 'little-hearts') {
             const main = cast.find(p => p.role === 'main') || cast.find(p => p.role !== 'player' && p.role !== 'child') || cast[0];
             cast = main ? [main] : [];
         }
         cast = cast.slice(0, 16);
         const toggle = k => {
             v.tab = v.tab === k ? '' : k;
-            render(v);
+            for (const control of root.querySelectorAll('[data-sg-tab]')) {
+                control.setAttribute('aria-expanded', String(control.dataset.sgTab === v.tab));
+            }
+            renderDetails(v, panel, toggle);
         };
+        const leaders = new Map(cfg.groups.filter(group => group.leaderId).map(group => [group.leaderId, group]));
+        const shortcuts = cfg.groups.filter(group => !group.parentId
+            && (group.shortcut || !group.leaderId || SGGroups.display(profile(group.leaderId)) !== 'main'));
         if (cast.length) {
             const cs = E('div', 'sg-cast');
             for (const p of cast) {
-                const b = B('', () => toggle('p:' + p.id), p.name);
+                const group = leaders.get(p.id);
+                const key = group ? 'g:' + group.id : 'p:' + p.id;
+                const b = B('', () => toggle(key), p.name);
                 b.classList.add('sg-char');
-                b.setAttribute('aria-expanded', String(v.tab === 'p:' + p.id));
-                b.append(avatar(p), E('span', 'sg-name', p.name + (present.has(p.id) ? ' ·' : '')));
+                b.dataset.sgTab = key;
+                b.setAttribute('aria-expanded', String(v.tab === b.dataset.sgTab));
+                const here = present.has(p.id);
+                b.append(avatar(p), E('span', 'sg-name', p.name + (here && cfg.layout !== 'little-hearts' ? ' ·' : '')));
+                if (here && cfg.layout === 'little-hearts') {
+                    const indicator = E('span', 'sg-presence');
+                    indicator.setAttribute('aria-label', 'В текущей сцене');
+                    b.append(indicator);
+                }
                 if (cfg.modules.stats && !cfg.hideScores && p.role !== 'child' && p.role !== 'player' && cfg.metrics[0] && (p.role === 'main' || p.pin || s.scores.has(p.id + '\u0000' + cfg.metrics[0].id)))
                     b.append(metricBox(s, p, cfg.metrics[0], true));
                 cs.append(b);
@@ -263,9 +776,19 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const bottom = E('div', 'sg-row'), location = E('div', 'sg-grow sg-note', cfg.modules.place ? w.place : '');
         bottom.append(location);
         const tabs = E('div', 'sg-row sg-tabs');
-        for (const [k, t, show] of [['scene', 'Одежда, позы и эмоции', cfg.modules.clothes || cfg.modules.pose || cfg.modules.mood], ['cast', 'Все персонажи', true], ['events', 'События', cfg.modules.events], ['chat', 'Сообщения', cfg.modules.chat], ['more', 'Другие данные', true]])
+        for (const group of shortcuts) {
+            const key = 'g:' + group.id;
+            const button = B(group.title, () => toggle(key));
+            button.classList.add('sg-family-button');
+            button.dataset.sgTab = key;
+            button.setAttribute('aria-expanded', String(v.tab === key));
+            tabs.append(button);
+        }
+
+        for (const [k, t, show] of [['scene', 'Одежда, позы и эмоции', cfg.modules.clothes || cfg.modules.pose || cfg.modules.mood], ['cast', 'Основные персонажи', true], ['events', 'События', cfg.modules.events], ['chat', 'Сообщения', cfg.modules.chat], ['more', 'Другие данные', true]])
             if (show) {
                 const b = ib(k, t, () => toggle(k));
+                b.dataset.sgTab = k;
                 b.setAttribute('aria-expanded', String(v.tab === k));
                 tabs.append(b);
             }
@@ -273,13 +796,29 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         root.append(E('div', 'sg-divider'), bottom);
         const panel = E('div', 'sg-panel');
         root.append(panel);
-        if (v.tab === 'scene') {
+        renderDetails(v, panel, toggle);
+    }
+
+    function renderDetails(v, panel, toggle) {
+        const { s } = v;
+        releaseAvatars(panel);
+        panel.replaceChildren();
+        if (v.tab.startsWith('g:')) {
+            const group = cfg.groups.find(item => item.id === v.tab.slice(2));
+            if (!group) return;
+            const content = E('div', 'sg-group-content');
+            renderGroup(group, content, s);
+            panel.append(heading(group.title), content);
+        }
+        else if (v.tab === 'scene') {
             panel.append(heading('Текущая сцена'));
             for (const sc of s.scenes) {
                 if (s.scenes.length > 1)
                     panel.append(note(sc.world));
-                for (const p of sc.people)
-                    panel.append(personRow(p));
+                for (const p of sc.people) {
+                    const visibility = SGGroups.display(profile(p.id));
+                    if (visibility !== 'hidden' && visibility !== 'group') panel.append(personRow(p));
+                }
                 for (const ex of sc.extra)
                     panel.append(note(ex));
             }
@@ -287,8 +826,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         else if (v.tab === 'cast') {
             panel.append(heading('Персонажи'));
             for (const p of lastBuild.known.values()) {
-                if (p.auto && !s.last.has(p.id) && !p.pin && !s.scores.has(p.id + '\u0000' + cfg.metrics[0]?.id))
-                    continue;
+                if (SGGroups.display(p) !== 'main') continue;
                 const b = B('', () => toggle('p:' + p.id), p.name);
                 b.append(row(avatar(p), E('span', '', p.name), note(roleNames[p.role] || '')));
                 panel.append(b);
@@ -311,7 +849,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 }
             const raw = E('details');
             raw.append(E('summary', '', 'Исходный инфоблок'));
-            const rawText = E('pre', 'sg-raw', [...String(s.raw).matchAll(C.blockRegex(cfg.tag))].map(match => match[0]).join('\n\n'));
+            const rawText = E('pre', 'sg-raw', s.rawBlocks.join('\n\n'));
             raw.append(rawText);
             panel.append(raw);
             if (s.unknown.length) {
@@ -321,43 +859,146 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }
         }
         else if (v.tab.startsWith('p:')) {
-            const id = v.tab.slice(2), p = profile(id);
-            if (!p)
-                return;
-            panel.append(heading(p.name));
-            if (cfg.modules.stats && !cfg.hideScores && p.role !== 'child' && p.role !== 'player')
-                for (const m of cfg.metrics) {
-                    panel.append(metricBox(s, p, m));
-                    if (cfg.modules.graph)
-                        panel.append(graph(s, p, m));
-                }
-            const current = s.scenes.flatMap(x => x.people).filter(x => x.id === id);
-            if (current.length)
-                current.forEach(x => panel.append(personRow(x)));
-            else if (s.last.has(id))
-                panel.append(personRow(s.last.get(id), true));
-            else
-                panel.append(note('Пока нет данных.'));
+            const person = profile(v.tab.slice(2));
+            if (!person || SGGroups.display(person) === 'hidden') return;
+            panel.append(heading(person.name));
+            renderPersonDetail(person, s, panel);
         }
+    }
+
+    function groupMembers(group) {
+        return SGGroups.sorted(cfg.profiles.filter(person => person.groupId === group.id && SGGroups.display(person) === 'group'));
+    }
+
+    function renderGroup(group, panel, state) {
+        const members = groupMembers(group);
+        for (const person of members) {
+            const details = E('details', 'sg-member');
+            const summary = E('summary', 'sg-member-summary');
+            summary.append(avatar(person), E('span', '', person.name));
+            details.append(summary);
+            details.addEventListener('toggle', () => {
+                const existing = details.querySelector('.sg-member-detail');
+                if (details.open && !existing) {
+                    const body = E('div', 'sg-member-detail');
+                    renderPersonDetail(person, state, body);
+                    details.append(body);
+                } else if (!details.open && existing) {
+                    releaseAvatars(existing);
+                    existing.remove();
+                }
+            });
+            panel.append(details);
+        }
+        for (const child of cfg.groups.filter(item => item.parentId === group.id)) {
+            const branch = E('details', 'sg-group-branch');
+            const body = E('div', 'sg-group-content');
+            branch.append(E('summary', '', child.title), body);
+            branch.addEventListener('toggle', () => {
+                if (branch.open && !body.childNodes.length) renderGroup(child, body, state);
+            });
+            panel.append(branch);
+        }
+        if (!panel.children.length) panel.append(note('В группе пока нет участников.'));
+    }
+
+    function renderPersonDetail(person, state, panel) {
+        if (cfg.modules.stats && !cfg.hideScores && person.role !== 'child' && person.role !== 'player') {
+            for (const metric of cfg.metrics) {
+                panel.append(metricBox(state, person, metric));
+                if (cfg.modules.graph) panel.append(graph(state, person, metric));
+            }
+        }
+        const present = state.scenes.flatMap(scene => scene.people).filter(item => item.id === person.id);
+        if (present.length) present.forEach(item => panel.append(personRow(item)));
+        else if (state.last.has(person.id)) panel.append(personRow(state.last.get(person.id), true));
+        else panel.append(note('Пока нет данных.'));
+    }
+
+    function groupSettings(panel) {
+        const draft = settings.groupEdit;
+        if (!draft) {
+            panel.append(B('Создать группу', () => {
+                settings.groupEdit = { id: '', title: '', parentId: '', leaderId: '', order: cfg.groups.length, shortcut: false };
+                drawSettings();
+            }));
+            for (const group of cfg.groups) {
+                const description = group.parentId ? ' · ' + (cfg.groups.find(item => item.id === group.parentId)?.title || '') : '';
+                panel.append(row(E('span', 'sg-grow', group.title + description), B('Редактировать', () => {
+                    settings.groupEdit = { ...group };
+                    drawSettings();
+                })));
+            }
+            return;
+        }
+        const parentOptions = [['', 'На верхнем уровне'], ...cfg.groups.filter(group => group.id !== draft.id).map(group => [group.id, group.title])];
+        const occupied = new Set(cfg.groups.filter(group => group.id !== draft.id).map(group => group.leaderId));
+        const leaders = [['', 'Без главного персонажа'], ...cfg.profiles.filter(person => !occupied.has(person.id)).map(person => [person.id, person.name])];
+        panel.append(
+            field('Название группы', draft.title, value => draft.title = value),
+            select('Родительская группа', draft.parentId, parentOptions, value => draft.parentId = value),
+            select('Главный персонаж группы', draft.leaderId, leaders, value => draft.leaderId = value),
+            field('Порядок группы', draft.order, value => draft.order = SGGroups.order(value), 'number'),
+            check('Отдельная кнопка группы', draft.shortcut, value => draft.shortcut = value),
+            row(B('Сохранить группу', () => {
+                if (!draft.title.trim()) return showStatus('Укажите название группы.');
+                const id = draft.id || 'group-' + (ctx().uuidv4?.() || Date.now().toString(36));
+                const next = cfg.groups.filter(group => group.id !== id);
+                next.push({ ...draft, id });
+                const validated = C.validate({ ...cfg, groups: next });
+                if (draft.parentId && validated.groups.find(group => group.id === id)?.parentId !== draft.parentId
+                    || next.some(group => group.id !== id && group.parentId !== validated.groups.find(item => item.id === group.id)?.parentId)) {
+                    return showStatus('Группа не может быть вложена сама в себя.');
+                }
+                cfg = validated;
+                settings.groupEdit = null;
+                save();
+                drawSettings();
+            }), B('Отмена', () => { settings.groupEdit = null; drawSettings(); })),
+        );
+        if (draft.id) panel.append(B('Удалить группу', () => {
+            if (!host.confirm('Удалить группу? Её участники будут показываться в сцене.')) return;
+            cfg = C.validate({
+                ...cfg,
+                groups: cfg.groups.filter(group => group.id !== draft.id),
+                profiles: cfg.profiles.map(person => person.groupId === draft.id
+                    ? { ...person, groupId: '', display: person.display === 'group' ? 'scene' : person.display } : person),
+            });
+            settings.groupEdit = null;
+            save();
+            drawSettings();
+        }));
+    }
+
+
+    function unmount(widget) {
+        releaseAvatars(widget.root);
+        widget.root.remove();
+        for (const node of widget.hiddenNodes) node.classList.remove('sg-source-hidden');
     }
 
     function clear() {
-        for (const widget of widgets.values()) {
-            widget.root.remove();
-            for (const node of widget.hiddenNodes)
-                node.classList.remove('sg-source-hidden');
-        }
+        for (const widget of widgets.values()) unmount(widget);
         widgets.clear();
     }
 
-    function readCached(m) {
-        const raw = String(m.mes || '');
-        const r = cache.get(m);
-        if (r && r.raw === raw)
-            return r.parsed;
-        const p = C.parse(raw, cfg);
-        cache.set(m, { raw, parsed: p });
-        return p;
+    function readCached(message) {
+        const raw = message.is_user ? '' : String(message.mes || '');
+        const extra = C.extraBlocks(message);
+        const variants = cache.get(message) ?? [];
+        const index = variants.findIndex(item => item.raw === raw && item.extra === extra);
+        if (index >= 0) {
+            performanceStats.hits++;
+            const [item] = variants.splice(index, 1);
+            variants.unshift(item);
+            return item.parsed;
+        }
+        performanceStats.misses++;
+        const parsed = C.parse(raw, cfg, extra);
+        variants.unshift({ raw, extra, parsed });
+        if (variants.length > 3) variants.pop();
+        cache.set(message, variants);
+        return parsed;
     }
 
     function syncHistory(c) {
@@ -369,7 +1010,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 parseKey = nextParse;
                 cache = new WeakMap();
             }
-            const nextIndex = JSON.stringify([parseKey, cfg.profiles, cfg.ignored, cfg.metrics, cfg.autoDetect, nextSeed]);
+            const nextIndex = JSON.stringify([parseKey, cfg.profiles, cfg.groups, cfg.ignored, cfg.metrics, cfg.autoDetect, nextSeed]);
             if (nextIndex !== indexKey || !lastBuild.sync) {
                 indexKey = nextIndex;
                 lastBuild = C.createHistory(cfg, readCached, seedProfiles);
@@ -377,106 +1018,161 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             indexedRevision = revision;
             seedKey = nextSeed;
         }
-        const last = c.chat.length - 1;
-        // Covers continue/regenerate paths when an event has no message ID.
-        touched.add(last);
-        lastBuild.sync(c.chat, touched, checkOrder || (chatData !== null && chatData !== c.chat));
+        touched.add(c.chat.length - 1);
+        const start = host.performance.now();
+        const batch = lastBuild.sync(c.chat, touched, checkOrder || (chatData !== null && chatData !== c.chat),
+            count => count >= 400 || count % 16 === 0 && host.performance.now() - start >= 6);
         chatData = c.chat;
         touched.clear();
         checkOrder = false;
+        return batch;
+    }
+
+    function mountWandItem() {
+        const menu = doc.getElementById('extensionsMenu');
+        if (!menu || menu.contains(wandItem)) return;
+        if (!wandItem) {
+            wandItem = E('button', 'list-group-item flex-container flexGap5 sg-wand-item');
+            wandItem.type = 'button';
+            wandItem.id = 'story-glass-wand-item';
+            const symbol = E('span', 'fa-solid fa-layer-group extensionsMenuExtensionButton');
+            symbol.setAttribute('aria-hidden', 'true');
+            wandItem.append(symbol, E('span', '', 'Story Glass'));
+            wandItem.addEventListener('click', async () => {
+                const c = ctx();
+                if (!c) return;
+                const key = keyFor(c).chat;
+                if (!load(c)) await profileLoad;
+                if (!stopped && profileReady && chatKey === key && keyFor(ctx()).chat === key && !settings) openSettings();
+            });
+        }
+        menu.append(wandItem);
+    }
+
+    function observeChat(records) {
+        const c = ctx();
+        if (!c) return;
+        let needsFrame = false;
+        for (const record of records) {
+            const target = record.target;
+            if (target === area) {
+                needsFrame = true;
+                continue;
+            }
+            if (record.type === 'attributes') {
+                const previous = Number(record.oldValue);
+                const current = Number(target.getAttribute('mesid'));
+                if (record.oldValue !== null && Number.isSafeInteger(previous)) touched.add(previous);
+                if (Number.isSafeInteger(current)) touched.add(current);
+                needsFrame = true;
+                continue;
+            }
+            if (!target.classList?.contains('mes_text') || !target.parentElement) continue;
+            const row = target.closest('.mes[mesid]');
+            if (!row) continue;
+            const id = Number(row.getAttribute('mesid'));
+            if (!Number.isSafeInteger(id) || (generation && id === c.chat.length - 1 && c.streamingProcessor)) continue;
+            const widget = widgets.get(id);
+            const detached = widget && widget.root.parentElement !== target;
+            if (detached || !lastBuild.matches?.(id, c.chat[id])) {
+                touched.add(id);
+                needsFrame = true;
+            }
+        }
+        if (needsFrame) schedule();
+    }
+
+    function notePass(batch, elapsed, rendered, visited) {
+        const samples = performanceStats.samples;
+        samples.push(elapsed);
+        if (samples.length > 60) samples.shift();
+        performanceStats.last = { ...batch, elapsed, rendered, visited };
+        updateDiagnostics();
     }
 
     function apply() {
         frame = null;
-        if (stopped)
-            return;
+        if (stopped) return;
+        const start = host.performance.now();
         try {
+            mountWandItem();
             const c = ctx();
             const chat = doc.getElementById('chat');
-            if (!c || !chat || !Array.isArray(c.chat))
-                return;
-            load(c);
+            if (!c || !chat || !Array.isArray(c.chat)) return;
+            if (!load(c)) return;
             if (area !== chat) {
                 observer?.disconnect();
                 area = chat;
-                // Host render events handle message content. Observe only added/removed message rows.
-                observer = new host.MutationObserver(schedule);
-                observer.observe(chat, { childList: true });
-            }
-            if (!launcher || !launcher.isConnected) {
-                launcher = E('div', 'sg-launch');
-                launcher.append(row(E('span', 'sg-grow', 'Story Glass'), ib('gear', 'Настройки', openSettings)));
-                chat.before(launcher);
-                launcherRevision = -1;
-            }
-            if (launcherRevision !== revision) {
-                skin(launcher);
-                launcherRevision = revision;
+                observer = new host.MutationObserver(observeChat);
+                observer.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['mesid'], attributeOldValue: true });
+                observeNativeAvatars(chat);
             }
             if (!cfg.enabled) {
                 clear();
-                launcher.hidden = false;
                 checkOrder = true;
                 touched.clear();
+                updateDiagnostics();
                 return;
             }
-            const rows = [...chat.querySelectorAll('.mes[mesid]')];
-            let rowsRenumbered = false;
-            for (const row of rows) {
-                const id = row.getAttribute('mesid');
-                if (rowIds.has(row) && rowIds.get(row) !== id)
-                    rowsRenumbered = true;
-                rowIds.set(row, id);
+
+            const batch = syncHistory(c);
+            if (batch.pending) {
+                if (batch.rewound) clear();
+                notePass(batch, host.performance.now() - start, 0, 0);
+                schedule();
+                return;
             }
-            if (rowsRenumbered) {
-                checkOrder = true;
-                clear();
-            }
-            syncHistory(c);
+
             const { records, known } = lastBuild;
-            const seen = new Set();
-            for (const message of rows) {
+            const cutoff = lastBuild.oldestPost(cfg.renderDepth);
+            const validTargets = new Map();
+            let visited = 0;
+            for (let message = chat.lastElementChild; message; message = message.previousElementSibling) {
+                if (!message.matches('.mes[mesid]')) continue;
                 const id = Number(message.getAttribute('mesid'));
-                const target = message.querySelector('.mes_text');
+                if (!Number.isSafeInteger(id)) continue;
+                visited++;
+                if (id < cutoff) break;
                 const state = records.get(id);
-                if (!target || !state || target.querySelector('textarea.edit_textarea, #curEditTextarea'))
-                    continue;
-                seen.add(id);
+                const target = state && message.querySelector('.mes_text');
+                if (target && !target.querySelector('textarea.edit_textarea, #curEditTextarea')) validTargets.set(id, target);
+            }
+            // Remove displaced widgets before reusing message IDs after delete/reorder.
+            for (const [id, widget] of widgets) {
+                if (validTargets.get(id) !== widget.target || widget.root.parentElement !== widget.target) {
+                    unmount(widget);
+                    widgets.delete(id);
+                }
+            }
+            let rendered = 0;
+            for (const [id, target] of validTargets) {
+                const state = records.get(id);
                 let widget = widgets.get(id);
-                if (!widget || widget.target !== target || widget.root.parentElement !== target) {
-                    widget?.root.remove();
-                    for (const node of widget?.hiddenNodes ?? [])
-                        node.classList.remove('sg-source-hidden');
-                    widget = { root: E('div', 'sg-root'), target, tab: widget?.tab || '', hiddenNodes: [] };
+                if (!widget) {
+                    widget = { root: E('div', 'sg-root'), target, tab: '', hiddenNodes: [] };
                     widgets.set(id, widget);
                     target.append(widget.root);
                 }
-                if (widget.s === state && widget.revision === revision && widget.known === known)
-                    continue;
+                if (widget.s === state && widget.revision === revision && widget.known === known) continue;
                 Object.assign(widget, { s: state, revision, known });
                 render(widget);
-                for (const node of widget.hiddenNodes)
-                    node.classList.remove('sg-source-hidden');
+                rendered++;
+                for (const node of widget.hiddenNodes) node.classList.remove('sg-source-hidden');
                 widget.hiddenNodes = cfg.hideRaw
                     ? Array.from(target.getElementsByTagName(cfg.tag)).filter(node => !widget.root.contains(node))
                     : [];
-                for (const node of widget.hiddenNodes)
-                    node.classList.add('sg-source-hidden');
+                for (const node of widget.hiddenNodes) node.classList.add('sg-source-hidden');
             }
-            for (const [id, widget] of widgets) {
-                if (seen.has(id))
-                    continue;
-                widget.root.remove();
-                for (const node of widget.hiddenNodes)
-                    node.classList.remove('sg-source-hidden');
-                widgets.delete(id);
+            notePass(batch, host.performance.now() - start, rendered, visited);
+            if (refreshPeople) {
+                refreshPeople = false;
+                if (settings && settingsTab === 'people' && !settings.edit) drawSettings();
             }
-            launcher.hidden = widgets.size > 0;
-        }
-        catch (error) {
+        } catch (error) {
             console.warn('[Story Glass]', error);
         }
     }
+
 
     function schedule() {
         if (!stopped && frame === null)
@@ -488,7 +1184,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         i.type = type;
         i.setAttribute('aria-label', label);
         i.value = value;
-        i.addEventListener('change', () => onChange(type === 'number' || type === 'range' ? Number(i.value) : i.value));
+        i.addEventListener('change', () => {
+            if (type === 'number' && !i.value.trim()) {
+                i.value = value;
+                return;
+            }
+            onChange(type === 'number' || type === 'range' ? Number(i.value) : i.value);
+        });
         l.append(i);
         return l;
     }
@@ -544,7 +1246,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function closeSettings() {
         if (settings) {
+            const reopen = settings.reopenChat;
+            releaseAvatars(settings.dialog);
             settings.overlay.remove();
+            if (reopen) { chatKey = ''; schedule(); }
             settings = null;
         }
     }
@@ -556,15 +1261,17 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
         const overlay = E('div', 'sg-overlay'), dialog = E('div', 'sg-dialog');
         dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
         dialog.setAttribute('aria-label', 'Story Glass settings');
         overlay.append(dialog);
         doc.body.append(overlay);
         overlay.addEventListener('click', e => {
-            if (e.target === overlay)
+            if (e.target === overlay && !dialog.inert)
                 closeSettings();
         });
         settings = { overlay, dialog, info: note(''), edit: null };
         drawSettings();
+        dialog.querySelector('button')?.focus();
     }
 
     function drawSettings() {
@@ -572,15 +1279,20 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             return;
         const { dialog } = settings;
         skin(dialog);
+        releaseAvatars(dialog);
         dialog.replaceChildren();
         const top = E('div', 'sg-grow');
-        top.append(E('div', 'sg-title', 'Story Glass · v0.2'), note('Настройки профиля · ' + (cfg.scope === 'card' ? 'карточка' : 'чат')));
+        top.append(E('div', 'sg-title', 'Story Glass · v0.5.0'), note('Настройки профиля · ' + (cfg.scope === 'card' ? 'карточка' : 'чат')));
         dialog.append(row(top, B('×', closeSettings, 'Закрыть')));
         const nav = E('div', 'sg-row sg-nav');
-        for (const [k, t] of [['main', 'Вид'], ['people', 'Персонажи'], ['modules', 'Модули'], ['metrics', 'Шкалы'], ['prompt', 'Промпт'], ['context', 'Контекст'], ['data', 'Профиль']]) {
+        for (const [k, t] of [['main', 'Вид'], ['people', 'Персонажи'], ['library', 'Библиотека'], ['groups', 'Группы'], ['modules', 'Модули'], ['metrics', 'Шкалы'], ['prompt', 'Промпт'], ['context', 'Контекст'], ['data', 'Профиль'], ['manager', 'Данные'], ['diagnostics', 'Диагностика']]) {
             const b = B(t, () => {
                 settingsTab = k;
                 settings.edit = null;
+                settings.groupEdit = null;
+                settings.libraryEdit = null;
+                settings.avatarEdit = null;
+                settings.playerEdit = null;
                 drawSettings();
             });
             if (settingsTab === k)
@@ -594,6 +1306,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             mainSettings(body);
         if (settingsTab === 'people')
             peopleSettings(body);
+        if (settingsTab === 'groups') groupSettings(body);
+        if (settingsTab === 'library') librarySettings(body);
         if (settingsTab === 'modules')
             moduleSettings(body);
         if (settingsTab === 'metrics')
@@ -604,12 +1318,27 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             contextSettings(body);
         if (settingsTab === 'data')
             dataSettings(body);
+        if (settingsTab === 'manager') dataManager(body);
+        if (settingsTab === 'diagnostics')
+            diagnosticSettings(body);
         settings.info = note(status);
         dialog.append(E('div', 'sg-divider'), settings.info);
     }
 
     function mainSettings(b) {
-        b.append(check('Включить панель для этого профиля', cfg.enabled, v => change('enabled', v)), field('Название', cfg.title, v => change('title', v)), select('Тема', cfg.theme, Object.entries(themeNames), v => change('theme', v, true)), select('Режим', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], v => change('mode', v)), field('Акцент', cfg.accent, v => change('accent', v), 'color'), B('Акцент темы', () => change('accent', C.defaults().accent, true)), range('Размер аватарок', 'avatarSize', 30, 72), range('Непрозрачность', 'opacity', 35, 100), range('Размытие', 'blur', 0, 30), range('Скругление', 'radius', 0, 28), check('Компактный режим', cfg.compact, v => change('compact', v)), check('Скрыть цифры отношений', cfg.hideScores, v => change('hideScores', v)), check('Скрывать исходный тег на экране, если он виден как отдельный элемент', cfg.hideRaw, v => change('hideRaw', v)));
+        append(b, check('Включить панель для этого профиля', cfg.enabled, v => change('enabled', v)), field('Название', cfg.title, v => change('title', v)), select('Тема', cfg.theme, Object.entries(themeNames), v => change('theme', v, true)), select('Режим', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], v => change('mode', v)), field('Акцент', cfg.accent, v => change('accent', v), 'color'), B('Акцент темы', () => change('accent', C.defaults().accent, true)), range('Размер аватарок', 'avatarSize', 30, 72), range('Непрозрачность', 'opacity', 35, 100), check('Размытие фона', cfg.blurEnabled, v => change('blurEnabled', v, true)), cfg.blurEnabled ? range('Сила размытия', 'blur', 0, 30) : null, range('Скругление', 'radius', 0, 28), check('Компактный режим', cfg.compact, v => change('compact', v)), check('Скрыть цифры отношений', cfg.hideScores, v => change('hideScores', v)), check('Скрывать исходный тег на экране, если он виден как отдельный элемент', cfg.hideRaw, v => change('hideRaw', v)));
+        b.append(select('Макет профиля', cfg.layout, [['standard', 'Универсальный'], ['little-hearts', 'Little Hearts Club Legacy']], layout => {
+            if (layout === cfg.layout) return;
+            if (layout === 'standard') return change('layout', layout, true);
+            if (cfg.groups.length && !host.confirm('Применить группы Little Hearts Club вместо текущих групп?')) return drawSettings();
+            cfg = C.validate({ ...cfg, ...SGGroups.legacy(cfg.profiles, C.norm), layout, compact: true });
+            save();
+            drawSettings();
+        }));
+        const depth = field('Глубина отрисовки, постов', cfg.renderDepth, v => change('renderDepth', v, true), 'number');
+        depth.lastElementChild.min = '0';
+        depth.lastElementChild.max = '100';
+        b.append(depth, note('Последние посты без системных сообщений. 0 — все загруженные посты. История показателей и событий учитывается целиком.'));
     }
 
     function moduleSettings(b) {
@@ -621,79 +1350,283 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }));
     }
 
+    function chooseBinding(panel, value, action, { inherited = false, player = false } = {}) {
+        const catalog = nativeCatalog;
+        const available = player
+            ? Object.entries(SGLibrary.kinds).filter(([kind]) => ['auto', 'persona-active', 'persona-fixed', 'none'].includes(kind))
+            : Object.entries(SGLibrary.kinds);
+        const options = inherited ? [['', 'Наследовать'], ...available] : available;
+        panel.append(select('Источник аватарки', value?.kind || (inherited ? '' : 'auto'), options, kind => {
+            action(kind ? SGLibrary.binding({ kind }) : null);
+            drawSettings();
+        }));
+        const optionsForKind = {
+            'persona-fixed': () => catalog.personas,
+            card: () => catalog.cards,
+            shared: () => library().characters.filter(person => person.avatarFile),
+        };
+        const getOptions = optionsForKind[value?.kind];
+        if (!getOptions) return;
+        const choices = getOptions().map(item => [item.id, item.name + (item.id === item.name || value.kind === 'shared' ? '' : ' · ' + item.id)]);
+        if (value.id && !choices.some(([id]) => id === value.id)) choices.push([value.id, value.id + ' · недоступно']);
+        panel.append(select('Изображение', value.id, [['', 'Выбрать изображение'], ...choices], id => {
+            action(SGLibrary.binding({ kind: value.kind, id }));
+        }));
+    }
+
+    function uploadAvatarControl(onUpload) {
+        const file = E('input');
+        file.type = 'file';
+        file.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        file.addEventListener('change', async () => {
+            const image = file.files?.[0];
+            const owner = settings;
+            if (!owner || !image) return;
+            owner.dialog.inert = true;
+            showStatus('Сохраняю аватарку…');
+            try {
+                const ref = await imageFiles.optimize(image);
+                if (settings === owner) {
+                    onUpload(ref);
+                    showStatus('Аватарка готова. Сохраните изменения.');
+                    drawSettings();
+                }
+            } catch (error) {
+                if (settings === owner) showStatus(error.message);
+            } finally {
+                owner.dialog.inert = false;
+            }
+        });
+        const label = E('label', '', 'Загрузить свою аватарку');
+        label.append(file);
+        return label;
+    }
+
+    function saveAppearance(next) {
+        updateStoredProfile(async session => {
+            const updated = SGLibrary.overrides(next);
+            await writeValues([[appearanceKey(chatKey), updated]], true);
+            if (!session.active()) return;
+            settings.avatarEdit = null;
+            return { next: cfg, key: session.key, appearance: updated };
+        });
+    }
+
+    function saveLibrary(source) {
+        updateStoredProfile(async session => {
+            const updated = SGLibrary.validate(source);
+            await writeValues([[globalLibraryKey, updated]], true);
+            if (!session.active()) return;
+            settings.libraryEdit = null;
+            return { next: C.validate(hydrateProfile(cfg, updated)), key: session.key };
+        });
+    }
+
+    function avatarException(panel, edit) {
+        panel.append(heading('Аватарка только в этом чате'), note(edit.person.name));
+        chooseBinding(panel, edit.value?.binding, binding => {
+            edit.value = binding ? { binding, file: edit.value?.file ?? null } : null;
+        }, { inherited: true });
+        if (edit.value?.binding.kind === 'custom') panel.append(uploadAvatarControl(file => edit.value.file = file));
+        panel.append(row(B('Сохранить исключение', () => {
+            if (edit.value && invalidSelection(edit.value.binding, edit.value.file)) return;
+            const next = SGLibrary.overrides(appearance);
+            if (edit.value) next.people[edit.id] = edit.value;
+            else delete next.people[edit.id];
+            saveAppearance(next);
+        }), B('Отмена', () => {
+            settings.avatarEdit = null;
+            drawSettings();
+        })));
+    }
+
+    function invalidSelection(binding, file) {
+        if (['persona-fixed', 'card', 'shared'].includes(binding.kind) && !binding.id) {
+            showStatus('Выберите изображение.');
+            return true;
+        }
+        if (binding.kind === 'custom' && !file) {
+            showStatus('Загрузите свою аватарку.');
+            return true;
+        }
+        return false;
+    }
+
+    function playerPreferences(panel, current) {
+        const preferences = settings.playerEdit ??= {
+            global: current.playerBinding, local: appearance.player,
+        };
+        const globalBox = E('div', 'sg-box');
+        globalBox.append(heading('Персона игрока по умолчанию'));
+        chooseBinding(globalBox, preferences.global, value => preferences.global = value, { player: true });
+        globalBox.append(B('Сохранить глобальную привязку', () => {
+            if (!invalidSelection(preferences.global)) saveLibrary({ ...library(), playerBinding: preferences.global });
+        }));
+        const local = E('div', 'sg-box');
+        local.append(heading('Персона игрока только в этом чате'));
+        chooseBinding(local, preferences.local, value => preferences.local = value, { player: true, inherited: true });
+        local.append(B('Сохранить привязку чата', () => {
+            if (!preferences.local || !invalidSelection(preferences.local)) saveAppearance({ ...appearance, player: preferences.local });
+        }));
+        panel.append(globalBox, local);
+    }
+
+    function librarySettings(panel) {
+        const source = library();
+        const draft = settings.libraryEdit;
+        if (draft) {
+            panel.append(
+                field('Имя в библиотеке', draft.name, value => draft.name = value),
+                field('Псевдонимы в библиотеке', draft.aliases.join(', '), value => draft.aliases = value.split(',')),
+                field('Цвет в библиотеке', draft.color, value => draft.color = value, 'color'),
+            );
+            chooseBinding(panel, draft.avatarBinding, value => draft.avatarBinding = value);
+            if (draft.avatarBinding.kind === 'custom' || draft.avatarBinding.kind === 'auto') {
+                panel.append(uploadAvatarControl(file => draft.avatarFile = file));
+                if (draft.avatarFile) panel.append(B('Убрать собственную аватарку', () => {
+                    draft.avatarFile = null;
+                    drawSettings();
+                }));
+            }
+            panel.append(row(B('Сохранить в библиотеке', () => {
+                if (!draft.name.trim()) return showStatus('Укажите имя персонажа.');
+                if (invalidSelection(draft.avatarBinding, draft.avatarFile)) return;
+                const entry = SGLibrary.identity(draft);
+                const characters = source.characters.filter(person => person.id !== entry.id);
+                if (characters.length >= SGLibrary.maxCharacters) return showStatus('В библиотеке уже 1000 персонажей.');
+                characters.push(entry);
+                saveLibrary({ ...source, characters });
+            }), B('Отмена', () => {
+                settings.libraryEdit = null;
+                drawSettings();
+            })));
+            return;
+        }
+
+        if (cfg.profiles.some(person => !person.libraryId)) {
+            panel.append(B('Добавить текущий состав в библиотеку', () => {
+                if (cfg.profiles.some(person => person.avatar)) return showStatus('Сначала перенесите старые аватарки во вкладке «Профиль».');
+                updateStoredProfile(async session => {
+                    const staged = await stageLibrary(cfg);
+                    if (!session.active()) return;
+                    await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library]], true);
+                    return { next: staged.profile, key: session.key };
+                });
+            }));
+        }
+        panel.append(B('Создать персонажа в библиотеке', () => {
+            settings.libraryEdit = {
+                id: SGLibrary.newId(), name: '', aliases: [], color: cfg.accent,
+                avatarBinding: SGLibrary.binding(), avatarFile: null,
+            };
+            drawSettings();
+        }));
+        for (const person of source.characters) {
+            panel.append(row(avatar(person), E('span', 'sg-grow', person.name), B('Изменить', () => {
+                settings.libraryEdit = structuredClone(person);
+                drawSettings();
+            })));
+        }
+        playerPreferences(panel, source);
+    }
+
+    function addLibraryCharacter(id) {
+        const person = libraryEntries().get(id);
+        if (!person || cfg.profiles.some(item => item.libraryId === id)) return;
+        const placed = SGLibrary.hydrate({
+            id, libraryId: id, role: 'npc', display: 'scene', order: cfg.profiles.length,
+        }, new Map([[id, person]]));
+        settings.edit = placed;
+        drawSettings();
+    }
+
+    function portableProfile() {
+        const snapshot = structuredClone(cfg);
+        const entries = libraryEntries();
+        for (const person of snapshot.profiles) {
+            const override = appearance.people[SGLibrary.overrideKey(person)];
+            if (override) {
+                person.avatarBinding = override.binding;
+                person.avatarFile = override.file;
+                delete person.avatar;
+            }
+            if (person.avatarBinding?.kind === 'shared') {
+                person.avatarFile = entries.get(person.avatarBinding.id)?.avatarFile ?? person.avatarFile;
+            }
+        }
+        return snapshot;
+    }
+
+
     function editProfile(p) {
         settings.edit = { ...p, aliases: [...(p.aliases || [])] };
         drawSettings();
     }
 
     function peopleSettings(b) {
-        b.append(check('Автоматически находить персонажей в инфоблоках', cfg.autoDetect, v => change('autoDetect', v)), note('Имена берутся из истории. Псевдонимы объединяют разные написания. Аватарки хранятся локально.'));
+        b.append(check('Автоматически находить персонажей в инфоблоках', cfg.autoDetect, v => change('autoDetect', v)), note('Имена берутся из истории. Псевдонимы объединяют разные написания. Аватарки сохраняются в папке изображений SillyTavern.'));
+        if (settings.avatarEdit) return avatarException(b, settings.avatarEdit);
         if (settings.edit) {
             const p = settings.edit, box = E('div', 'sg-box'), name = E('input'), aliases = E('input');
             name.value = p.name || '';
+            name.readOnly = aliases.readOnly = Boolean(p.libraryId);
             aliases.value = (p.aliases || []).join(', ');
             name.placeholder = 'Имя';
             aliases.placeholder = 'Другие имена через запятую';
             name.addEventListener('input', () => p.name = name.value);
             aliases.addEventListener('input', () => p.aliases = aliases.value.split(',').map(x => x.trim()).filter(Boolean));
             const photo = row(avatar(p));
-            const file = E('input');
-            file.type = 'file';
-            file.accept = 'image/png,image/jpeg,image/webp,image/gif';
-            file.addEventListener('change', async () => {
-                if (!file.files?.[0])
-                    return;
-                try {
-                    const f = file.files[0];
-                    if (f.size > 20 * 1024 * 1024)
-                        throw Error('Максимум 20 МБ');
-                    const url = host.URL.createObjectURL(f);
-                    try {
-                        const img = new host.Image();
-                        await new Promise((res, rej) => {
-                            img.onload = res;
-                            img.onerror = rej;
-                            img.src = url;
-                        });
-                        const canvas = doc.createElement('canvas');
-                        canvas.width = canvas.height = 256;
-                        const side = Math.min(img.width, img.height);
-                        canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
-                        p.avatar = canvas.toDataURL('image/webp', .84);
-                        if (settings?.edit === p)
-                            drawSettings();
-                    }
-                    finally {
-                        host.URL.revokeObjectURL(url);
-                    }
+            if (!p.libraryId) {
+                chooseBinding(box, p.avatarBinding ?? SGLibrary.binding(), binding => p.avatarBinding = binding);
+                if (['auto','custom'].includes(p.avatarBinding?.kind ?? 'auto')) {
+                    photo.append(uploadAvatarControl(file => { p.avatarFile = file; p.avatar = ''; }));
                 }
-                catch (e) {
-                    status = 'Ошибка загрузки изображения: ' + e.message;
-                    drawSettings();
-                }
-            });
-            photo.append(file);
-            box.append(heading('Редактирование персонажа'), photo, B('Убрать аватарку', () => {
+            } else {
+                photo.append(note('Имя, цвет и аватарку можно изменить во вкладке «Библиотека».'));
+            }
+            append(box, heading('Редактирование персонажа'), photo, !p.libraryId ? B('Убрать аватарку', () => {
                 p.avatar = '';
+                p.avatarFile = null;
                 drawSettings();
-            }), E('label', '', 'Имя'), name, E('label', '', 'Псевдонимы и короткие ID'), aliases, select('Роль', p.role, Object.entries(roleNames), v => p.role = v), field('Цвет', p.color || cfg.accent, v => p.color = v, 'color'), check('Закрепить в основной панели', p.pin, v => p.pin = v), row(B('Сохранить', () => {
+            }) : null, E('label', '', 'Имя'), name, E('label', '', 'Псевдонимы и короткие ID'), aliases, select('Роль', p.role, Object.entries(roleNames), v => p.role = v), !p.libraryId ? field('Цвет', p.color || cfg.accent, v => p.color = v, 'color') : null, select('Отображение персонажа', SGGroups.display(p), Object.entries(SGGroups.displays), value => {
+                p.display = value;
+                p.pin = value === 'main';
+            }), select('Группа персонажа', p.groupId || '', [['', 'Без группы'], ...cfg.groups.map(group => [group.id, group.title])], value => p.groupId = value),
+            field('Порядок персонажа', p.order ?? 0, value => p.order = SGGroups.order(value), 'number'), row(B('Сохранить', () => {
+                if (p.display === 'group' && !p.groupId) {
+                    showStatus('Выберите группу для персонажа.');
+                    return;
+                }
+                if (!p.libraryId && invalidSelection(p.avatarBinding ?? SGLibrary.binding(), p.avatarFile)) return;
                 if (!p.name.trim()) {
                     status = 'Укажите имя.';
                     drawSettings();
                     return;
                 }
-                const id = p.id || 'user:' + Date.now().toString(36);
+                const id = p.id || SGLibrary.newId();
                 const old = cfg.profiles.find(x => x.id === id);
                 if (old && C.norm(old.name) !== C.norm(p.name))
                     p.aliases.push(old.name);
-                cfg.profiles = cfg.profiles.filter(x => x.id !== id);
-                cfg.profiles.push({ ...p, id });
-                cfg.ignored = cfg.ignored.filter(x => x !== C.norm(p.name));
-                cfg = C.validate(cfg);
-                settings.edit = null;
-                save();
-                syncHistory(ctx());
-                drawSettings();
+                const changed = C.validate({
+                    ...cfg,
+                    profiles: [...cfg.profiles.filter(person => person.id !== id), { ...p, id }],
+                    ignored: cfg.ignored.filter(name => name !== C.norm(p.name)),
+                });
+                if (changed.profiles.some(person => person.avatar)) {
+                    cfg = changed;
+                    settings.edit = null;
+                    save();
+                    refreshPeople = true;
+                    return;
+                }
+                updateStoredProfile(async session => {
+                    const staged = await stageLibrary(changed);
+                    if (!session.active()) return;
+                    await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library]], true);
+                    if (!session.active()) return;
+                    settings.edit = null;
+                    return { next: staged.profile, key: session.key };
+                });
             }), B('Отмена', () => {
                 settings.edit = null;
                 drawSettings();
@@ -701,18 +1634,26 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             b.append(box);
             return;
         }
+        const available = library().characters.filter(person => !cfg.profiles.some(item => item.libraryId === person.id));
+        if (available.length) b.append(select('Добавить из глобальной библиотеки', '',
+            [['', 'Выбрать персонажа'], ...available.map(person => [person.id, person.name + ' · ' + person.id.slice(-6)])],
+            id => { if (id) addLibraryCharacter(id); }));
         b.append(B('+ Добавить персонажа', () => editProfile({ name: '', aliases: [], role: 'npc', color: cfg.accent, avatar: '', pin: false })));
         for (const p of lastBuild.known.values()) {
             const box = E('div', 'sg-box'), name = E('div', 'sg-grow');
-            name.append(E('strong', '', p.name), note(roleNames[p.role] + (p.auto ? ' · обнаружен автоматически' : ' · сохранён') + (p.pin ? ' · закреплён' : '')));
-            box.append(row(avatar(p), name, B('Изменить', () => editProfile(p)), B('×', () => {
+            name.append(E('strong', '', p.name), note(roleNames[p.role] + (p.auto ? ' · обнаружен автоматически' : ' · сохранён') + (' · ' + SGGroups.displays[SGGroups.display(p)])));
+            box.append(row(avatar(p), name, B('Изменить', () => editProfile(p)), B('Аватарка в этом чате', () => {
+                if (!cfg.profiles.some(person => person.id === p.id)) return editProfile(p);
+                const id = SGLibrary.overrideKey(p);
+                settings.avatarEdit = { person: p, id, value: structuredClone(appearance.people[id] ?? null) };
+                drawSettings();
+            }), B('×', () => {
                 if (!host.confirm('Убрать профиль «' + p.name + '»? История сообщений останется.'))
                     return;
                 cfg.profiles = cfg.profiles.filter(x => x.id !== p.id);
                 cfg.ignored.push(...[p.name, ...p.aliases].map(C.norm));
                 save();
-                syncHistory(ctx());
-                drawSettings();
+                refreshPeople = true;
             }, 'Убрать профиль')));
             b.append(box);
         }
@@ -720,7 +1661,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             b.append(B('Сбросить список скрытых имён', () => {
                 cfg.ignored = [];
                 save();
-                drawSettings();
+                refreshPeople = true;
             }));
     }
 
@@ -791,11 +1732,43 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function contextSettings(b) {
-        b.append(note('По умолчанию модель получает историю согласно настройкам SillyTavern. Параметр ниже сокращает исходящий запрос Chat Completion и может убрать детали старых сцен. Включайте только один способ очистки.'), check('Удалять старые инфоблоки из исходящего промпта', cfg.clean, v => change('clean', v)), select('Сохранять последние блоки', String(cfg.keep), [0, 1, 2, 3, 4, 5, 10].map(n => [String(n), String(n)]), v => change('keep', Number(v))), note('Последняя проверка: ' + lastClean));
+        b.append(
+            check('Очищать исходящий запрос Chat Completion', cfg.clean, v => change('clean', v)),
+            note('Сохраняются два последних подтверждённых инфоблока. Хранилище чата, блоки X Blocks и сообщения без повествовательного текста остаются целыми. Используйте один способ очистки.'),
+            note('Последняя проверка · ' + lastClean),
+        );
+    }
+
+    function diagnosticSettings(b) {
+        const report = E('dl', 'sg-diagnostics');
+        b.append(report);
+        settings.report = report;
+        updateDiagnostics();
+    }
+
+    function updateDiagnostics() {
+        const report = settingsTab === 'diagnostics' && settings?.report;
+        if (!report) return;
+        const { hits, misses, samples, last } = performanceStats;
+        const times = [...samples].sort((a, b) => a - b);
+        const p95 = times[Math.ceil(times.length * .95) - 1];
+        const ms = value => value === undefined ? '—' : value.toFixed(2) + ' мс';
+        const values = [
+            ['История в индексе', (lastBuild.indexed ?? 0) + ' из ' + (ctx()?.chat?.length ?? 0)],
+            ['Панели в чате', widgets.size],
+            ['Совпадения / промахи кэша', hits + ' / ' + misses],
+            ['Последний проход', ms(last?.elapsed)],
+            ['95-й процентиль последних проходов', ms(p95)],
+            ['Проверено / переиндексировано за проход', last ? last.checked + ' / ' + last.processed : '—'],
+            ['Строк DOM проверено / панелей обновлено', last ? last.visited + ' / ' + last.rendered : '—'],
+            ['Инфоблоки из X Blocks', lastBuild.externalBlocks ?? 0],
+            ['Очистка контекста', lastClean],
+        ];
+        report.replaceChildren(...values.flatMap(([label, value]) => [E('dt', '', label), E('dd', '', value)]));
     }
 
     function download(name, data) {
-        const blob = new host.Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), url = host.URL.createObjectURL(blob), a = E('a');
+        const blob = data instanceof host.Blob ? data : new host.Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), url = host.URL.createObjectURL(blob), a = E('a');
         a.href = url;
         a.download = name;
         doc.body.append(a);
@@ -804,64 +1777,481 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         host.setTimeout(() => host.URL.revokeObjectURL(url), 2000);
     }
 
-    function dataSettings(b) {
-        b.append(note('Настройки привязаны к чату или карточке, но хранятся в localStorage этого браузера. Для другого устройства экспортируйте профиль.'), select('Область профиля', cfg.scope, [['chat', 'Только текущий чат'], ['card', 'Все чаты этой карточки']], v => {
-            if (v === cfg.scope)
-                return;
-            const dest = 'profile:' + (v === 'card' ? cardKey : chatKey);
-            const existing = get(dest);
-            if (existing) {
-                if (!host.confirm('Загрузить уже существующий профиль выбранной области?')) {
-                    drawSettings();
-                    return;
-                }
-                try {
-                    cfg = C.validate(JSON.parse(existing));
-                }
-                catch { }
+    function profileEnvelope(profile) {
+        return { format: 'storyglass-profile', version: 1, profile };
+    }
+
+    function jsonBytes(value) {
+        return new TextEncoder().encode(JSON.stringify(value, null, 2));
+    }
+
+    async function exportZip() {
+        const owner = settings;
+        if (!owner || owner.dialog.inert) return;
+        owner.dialog.inert = true;
+        showStatus('Собираю ZIP…');
+        try {
+            const snapshot = portableProfile();
+            const entries = new Map([['profile.json', jsonBytes({ ...profileEnvelope(snapshot), playerBinding: appearance.player })]]);
+            for (const person of snapshot.profiles) {
+                if (person.avatar) throw new Error('Сначала перенесите старые аватарки в файловое хранилище.');
+                const ref = person.avatarFile;
+                const name = ref && 'images/' + ref.hash + '.webp';
+                if (name && !entries.has(name)) entries.set(name, await imageFiles.load(ref));
             }
-            cfg.scope = v;
-            storageKey = dest;
-            put(scopeKey, v);
-            if (v === 'card')
-                put('default-scope:' + cardKey, 'card');
-            save();
-            drawSettings();
-        }), B('Экспорт с аватарками', () => download('Story_Glass_Profile.json', { format: 'storyglass-profile', version: 1, profile: cfg })), B('Экспорт без аватарок', () => download('Story_Glass_Profile.json', { format: 'storyglass-profile', version: 1, profile: { ...cfg, profiles: cfg.profiles.map(p => ({ ...p, avatar: '' })) } })));
-        const f = E('input');
-        f.type = 'file';
-        f.accept = '.json,application/json';
-        f.addEventListener('change', async () => {
-            try {
-                const file = f.files?.[0];
-                if (!file)
-                    return;
-                const openedSettings = settings, openedChat = chatKey, openedStorage = storageKey;
-                if (file.size > 8 * 1024 * 1024)
-                    throw Error('Файл больше 8 МБ');
-                const obj = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
-                if (settings !== openedSettings || keyFor(ctx()).chat !== openedChat || storageKey !== openedStorage)
-                    return;
-                if (obj.format !== 'storyglass-profile' || obj.version !== 1 || !obj.profile || typeof obj.profile !== 'object' || Array.isArray(obj.profile))
-                    throw Error('Это не профиль Story Glass');
-                if (!host.confirm('Заменить настройки текущего профиля?'))
-                    return;
-                cfg = C.validate({ ...obj.profile, scope: cfg.scope });
-                save();
-                drawSettings();
+            download('Story_Glass_Profile.zip', SGFiles.zip(entries));
+            if (settings === owner) showStatus('Переносимый профиль собран.');
+        } catch (error) {
+            if (settings === owner) showStatus(error.message);
+        } finally {
+            owner.dialog.inert = false;
+        }
+    }
+
+    async function browserStorageSnapshot() {
+        const legacy = {};
+        const originals = [];
+        const local = {};
+        let backupBytes = 0;
+        let complete = true;
+        const oldKey = key => /^(profile:|scope:|default-scope:)/.test(key);
+        try {
+            for (let i = 0; i < host.localStorage.length; i++) {
+                const key = host.localStorage.key(i);
+                if (!key?.startsWith(PREFIX) || !oldKey(key.slice(PREFIX.length))) continue;
+                const value = host.localStorage.getItem(key);
+                const id = key.slice(PREFIX.length);
+                try { local[id] = JSON.parse(value); } catch { local[id] = value; }
+                legacy[id] = local[id];
+                originals.push(local[id]);
             }
-            catch (e) {
-                status = 'Импорт: ' + e.message;
-                drawSettings();
+        } catch { complete = false; }
+        try {
+            const db = await database();
+            await new Promise((resolve, reject) => {
+                const request = db.transaction('profiles').objectStore('profiles').openCursor();
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    const cursor = request.result;
+                    if (!cursor) return resolve();
+                    if (typeof cursor.key === 'string' && cursor.key.startsWith(PREFIX) && oldKey(cursor.key.slice(PREFIX.length))) {
+                        legacy[cursor.key.slice(PREFIX.length)] = cursor.value;
+                        originals.push(cursor.value);
+                    } else if (typeof cursor.key === 'string' && cursor.key.startsWith(PREFIX + 'backup:') && cursor.value instanceof host.Blob) {
+                        backupBytes += cursor.value.size;
+                    }
+                    cursor.continue();
+                };
+            });
+        } catch { complete = false; }
+        return { legacy, local, originals, complete, backupBytes };
+    }
+
+    async function freshSettingsSnapshot() {
+        const response = await host.fetch('/api/settings/get', {
+            method: 'POST', headers: ctx().getRequestHeaders(), body: '{}', cache: 'no-store',
+            signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error('Не удалось прочитать настройки SillyTavern.');
+        const wrapper = await response.json();
+        return JSON.parse(wrapper.settings).extension_settings?.[settingsNamespace]?.entries ?? {};
+    }
+
+    function backupEnvelope(entries, legacy, legacyLocal = {}) {
+        return { format: 'storyglass-storage', version: 1, entries, legacy, legacyLocal };
+    }
+
+    async function backupArchive(entries, legacy, refs, local = {}) {
+        const items = new Map([['profile.json', jsonBytes(backupEnvelope(entries, legacy, local))]]);
+        let total = items.get('profile.json').length;
+        for (const ref of refs) {
+            const bytes = await imageFiles.load(ref);
+            total += bytes.length;
+            if (total > SGFiles.maxArchive) throw new Error('Резервная копия превышает 32 МБ.');
+            items.set('images/' + ref.hash + '.webp', bytes);
+        }
+        return SGFiles.zip(items);
+    }
+
+    async function restoreBrowserLegacy(entries) {
+        if (!entries.length) return;
+        const db = await database();
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction('profiles', 'readwrite');
+            transaction.oncomplete = resolve;
+            transaction.onabort = () => reject(transaction.error);
+            const store = transaction.objectStore('profiles');
+            for (const [key, value] of entries) {
+                if (legacyValue(key) != null) continue;
+                const request = store.get(PREFIX + key);
+                request.onsuccess = () => {
+                    if (request.result === undefined) store.put(value, PREFIX + key);
+                };
             }
         });
-        b.append(E('label', '', 'Импорт профиля'), f, B('Сбросить текущий профиль', () => {
-            if (!host.confirm('Сбросить настройки? История сообщений останется.'))
-                return;
-            cfg = C.validate({ ...C.defaults(), scope: cfg.scope });
-            save();
-            drawSettings();
+    }
+
+    function managerTask(action) {
+        const owner = settings;
+        if (!owner || owner.dialog.inert) return;
+        owner.dialog.inert = true;
+        showStatus('Работаю с хранилищем…');
+        void action(owner).catch(error => {
+            console.warn('[Story Glass] Data Manager:', error);
+            if (settings === owner) showStatus(error.message || 'Операция не завершилась.');
+        }).finally(() => { owner.dialog.inert = false; });
+    }
+
+    async function auditData(owner) {
+        const entries = structuredClone(serverEntries() ?? {});
+        const [{ legacy, originals, complete, backupBytes }, files] = await Promise.all([browserStorageSnapshot(), imageFiles.list()]);
+        const refs = SGData.refs([entries, originals]);
+        const known = new Set(files.map(file => file.hash));
+        const sizes = new Map();
+        for (let offset = 0; offset < files.length; offset += 8) {
+            const slice = files.slice(offset, offset + 8);
+            const lengths = await Promise.all(slice.map(imageFiles.size));
+            slice.forEach((ref, index) => sizes.set(ref.hash, lengths[index]));
+        }
+        if (settings !== owner) return;
+        owner.audit = {
+            entries, legacy, complete, sizes, backupBytes, legacyBytes: SGData.size(originals),
+            unused: files.filter(file => !refs.has(file.hash)),
+            missing: [...refs.values()].filter(item => !known.has(item.ref.hash)),
+            duplicates: SGData.duplicates({ ...legacy, ...entries }),
+            reused: [...refs.values()].filter(item => item.count > 1).length,
+        };
+        showStatus('Проверка завершена.');
+        drawSettings();
+    }
+
+    function bytesLabel(size) {
+        return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(size / 1024) + ' КиБ';
+    }
+
+    function dataManager(panel) {
+        const owner = settings;
+        panel.append(row(
+            B('Проверить хранилище', () => managerTask(auditData)),
+            B('Скачать резервный ZIP', () => managerTask(async () => {
+                const entries = await freshSettingsSnapshot();
+                const { legacy, local, complete } = await browserStorageSnapshot();
+                if (!complete) throw new Error('Браузер не дал прочитать все старые записи.');
+                const files = await imageFiles.list();
+                download('Story_Glass_Storage_Backup.zip', await backupArchive(entries, legacy, files, local));
+                showStatus('Резервная копия подготовлена.');
+            })),
+            B('Скачать копию перед очисткой', () => managerTask(async () => {
+                const { value } = await readLegacy('backup:cleanup');
+                if (!(value instanceof host.Blob)) throw new Error('Копии очистки пока нет.');
+                download('Story_Glass_Cleanup_Backup.zip', value);
+                showStatus('Копия очистки подготовлена.');
+            })),
+        ));
+
+        const restoreInput = E('input');
+        restoreInput.type = 'file';
+        restoreInput.accept = '.zip,application/zip';
+        restoreInput.addEventListener('change', () => {
+            const file = restoreInput.files?.[0];
+            if (!file) return;
+            restoreInput.value = '';
+            managerTask(async owner => {
+                if (file.size > SGFiles.maxArchive) throw new Error('Резервный ZIP превышает 32 МБ.');
+                const archive = SGFiles.unzip(await file.arrayBuffer());
+                const data = JSON.parse(new TextDecoder().decode(archive.get('profile.json')));
+                const { entries, legacy, local } = SGData.validateBackup(data);
+                const assetCount = archive.size - 1;
+                if (!host.confirm('Восстановить записей настроек: ' + entries.length + ', файлов: ' + assetCount
+                    + '? Совпадающие серверные записи будут заменены.')) return;
+                if (entries.some(([, value]) => hasInlineAvatar(value))) throw new Error('В резервной копии есть встроенные аватарки в серверных записях.');
+                const missing = new Map([...SGData.refs(data.entries)].filter(([hash]) => !archive.has('images/' + hash + '.webp')));
+                for (const { ref } of missing.values()) await imageFiles.load(ref);
+                for (const [path, bytes] of archive) {
+                    const match = /^images\/([a-f0-9]{64})\.webp$/.exec(path);
+                    if (!match) continue;
+                    await imageFiles.restore({ path: '/user/images/story_glass/' + match[1] + '.webp', hash: match[1] }, bytes);
+                }
+                if (settings !== owner) return;
+                if (entries.length) await writeValues(entries, true, true);
+                await restoreBrowserLegacy(legacy);
+                let localSkipped = 0;
+                for (const [key, value] of local) {
+                    if (legacyValue(key) != null) continue;
+                    try {
+                        host.localStorage.setItem(PREFIX + key, typeof value === 'string' ? value : JSON.stringify(value));
+                    } catch { localSkipped++; }
+                }
+                owner.audit = null;
+                showStatus('Резервная копия восстановлена. Переоткройте текущий чат.'
+                    + (localSkipped ? ' Дополнительные старые копии остаются в ZIP: ' + localSkipped + '.' : ''));
+                drawSettings();
+                // The next activation must load the restored layers, including repaired aliases.
+                owner.reopenChat = true;
+            });
+        });
+        const label = E('label', '', 'Восстановить из резервного ZIP');
+        label.append(restoreInput);
+        panel.append(label);
+
+        const audit = owner.audit;
+        if (!audit) return;
+        const total = [...audit.sizes.values()].reduce((sum, size) => sum + (size ?? 0), 0);
+        const unknown = [...audit.sizes.values()].filter(size => size === null).length;
+        panel.append(
+            note('Серверные настройки: ' + bytesLabel(SGData.size(audit.entries))
+                + ' · старые записи браузера: ' + bytesLabel(audit.legacyBytes)
+                + ' · резервные копии в браузере: ' + bytesLabel(audit.backupBytes)),
+            note('Изображения: ' + bytesLabel(total) + (unknown ? ' · размер ' + unknown + ' файлов неизвестен' : '')),
+            note('Повторно используемых файлов: ' + audit.reused + ' · отсутствующих: ' + audit.missing.length),
+        );
+        if (!audit.complete) panel.append(note('Часть браузерных записей недоступна. Очистка отключена.'));
+        if (audit.duplicates.length) {
+            panel.append(heading('Совпадающие профили'));
+            for (const group of audit.duplicates) panel.append(note(group.join('\n')));
+        }
+        if (audit.missing.length) {
+            panel.append(heading('Отсутствующие файлы'));
+            for (const { ref } of audit.missing) panel.append(note(ref.path));
+        }
+        const recoverable = Object.entries({ ...audit.legacy, ...audit.entries })
+            .filter(([key, value]) => (key.startsWith('profile:') && value != null)
+                || key.startsWith('chat-profile:') && value?.overrides && Object.keys(value.overrides).length);
+        if (recoverable.length) {
+            panel.append(heading('Восстановление привязки'));
+            const choice = select('Сохранённый источник', '', [['', 'Выбрать запись'],
+                ...recoverable.map(([key, value]) => [key, value?.name || key])], key => {
+                owner.recovery = key;
+                drawSettings();
+            });
+            choice.querySelector('select').value = owner.recovery || '';
+            panel.append(choice);
+            if (owner.recovery) panel.append(note(owner.recovery), B('Привязать к текущему чату', () => {
+                const record = recoverable.find(([key]) => key === owner.recovery);
+                if (!record || !host.confirm('Применить эту сохранённую раскладку к текущему чату? Исходная запись сохранится.')) return;
+                updateStoredProfile(async session => {
+                    const [sourceKey, raw] = record;
+                    const parent = raw?.parent;
+                    const parentRecord = parent && audit.entries[SGProfiles.cardKey(parent)];
+                    const base = parentRecord
+                        ? SGProfiles.apply(profileSnapshot(globalBaseline()), parentRecord.overrides)
+                        : parent ? audit.entries['profile:' + parent] ?? globalBaseline() : cardProfile;
+                    const previous = raw?.overrides ? SGProfiles.apply(base, raw.overrides) : raw;
+                    const cfgImport = readProfile(previous, 'chat');
+                    const staged = await stageLibrary(await imageFiles.convert(cfgImport), true);
+                    const backupAppearance = audit.entries[appearanceKey(sourceKey.replace(/^chat-profile:|^profile:/, ''))];
+                    if (backupAppearance) staged.appearance = SGLibrary.overrides(backupAppearance);
+                    if (!session.active()) return;
+                    const destination = SGProfiles.chatKey(chatKey);
+                    await writeValues([[destination, staged.profile], [globalLibraryKey, staged.library],
+                        [appearanceKey(chatKey), staged.appearance]], true);
+                    return { next: staged.profile, key: destination, appearance: staged.appearance,
+                        message: 'Привязка восстановлена для текущего чата.' };
+                });
+            }));
+        }
+        if (!audit.unused.length) return;
+        panel.append(heading('Кандидаты на очистку'), note('У этих файлов нет ссылок в проверенных настройках Story Glass. Перед удалением создаётся резервная копия.'));
+        const selected = new Set();
+        for (const ref of audit.unused) {
+            const size = audit.sizes.get(ref.hash);
+            const control = check(ref.hash.slice(0, 12) + '.webp' + (size == null ? '' : ' · ' + bytesLabel(size)), false, value => {
+                if (value) selected.add(ref.hash);
+                else selected.delete(ref.hash);
+            });
+            control.title = ref.path;
+            if (!audit.complete) control.querySelector('input').disabled = true;
+            const preview = E('details');
+            preview.append(E('summary', '', 'Предпросмотр'));
+            preview.addEventListener('toggle', () => {
+                if (!preview.open || preview.querySelector('img')) return;
+                const image = E('img', 'sg-storage-preview');
+                image.alt = ref.hash;
+                image.loading = 'lazy';
+                image.src = ref.path;
+                preview.append(image);
+            });
+            panel.append(row(control, preview));
+        }
+        if (!audit.complete) return;
+        panel.append(B('Очистить выбранные файлы', () => {
+            const candidates = audit.unused.filter(ref => selected.has(ref.hash));
+            if (!candidates.length) return showStatus('Отметьте файлы для очистки.');
+            if (!host.confirm('Удалить выбранные файлы (' + candidates.length + ') после создания резервной копии?')) return;
+            managerTask(async owner => {
+                const archive = await backupArchive({}, {}, candidates);
+                await backupLegacy('cleanup', archive);
+                const current = await freshSettingsSnapshot();
+                const browser = await browserStorageSnapshot();
+                if (!browser.complete) throw new Error('Не удалось повторно проверить старые записи.');
+                const refs = SGData.refs([current, serverEntries(), browser.originals]);
+                if (candidates.some(ref => refs.has(ref.hash))) throw new Error('На один из файлов появилась ссылка. Повторите проверку.');
+                if (settings !== owner) return;
+                let removed = 0;
+                for (const ref of candidates) {
+                    await imageFiles.remove(ref);
+                    removed++;
+                }
+                owner.audit = null;
+                showStatus('Удалено файлов: ' + removed + '. Резервная копия доступна.');
+                drawSettings();
+            });
         }));
+    }
+
+
+    function dataSettings(b) {
+        b.append(note('Настройки хранятся на сервере SillyTavern. JSON содержит настройки и пути к файлам. Для другого сервера используйте ZIP.'));
+        const scopeControl = select('Область профиля', cfg.scope, [['chat', 'Только исключения текущего чата'], ['card', 'Общий профиль карточки']], scope => {
+            if (scope === cfg.scope) return;
+            storageKey = scope === 'card' ? SGProfiles.cardKey(cardKey) : SGProfiles.chatKey(chatKey);
+            cfg = structuredClone(scope === 'card' ? cardProfile : chatProfile);
+            const k = keyFor(ctx());
+            void (scope === 'card' ? oldCard(k) : oldChat(k)).then(previous => {
+                if (keyFor(ctx()).chat !== k.chat || cfg.scope !== scope) return;
+                profileFallbackKey = previous?.key || '';
+                legacyProfile = cfg.profiles.some(person => person.avatar) && Boolean(profileFallbackKey);
+                drawSettings();
+            });
+            revision++;
+            schedule();
+            drawSettings();
+        });
+        if (cfg.scope === 'chat') b.append(B('Сделать текущий профиль общим для карточки', () => {
+            if (!host.confirm('Применить текущую раскладку ко всем чатам этой карточки? Их исключения сохранятся.')) return;
+            updateStoredProfile(async session => {
+                const next = { ...cfg, scope: 'card' };
+                const destination = SGProfiles.cardKey(cardKey);
+                // The old chat exceptions are retained, even when they match the new card defaults.
+                await writeValues([[destination, next]], true);
+                return { next, key: destination };
+            });
+        }));
+        else b.append(B('Сохранить оформление как глобальные настройки', () => {
+            if (!host.confirm('Сделать текущее оформление и общие переключатели настройками по умолчанию?')) return;
+            updateStoredProfile(async session => {
+                await writeValues([[SGProfiles.globalKey, SGProfiles.defaults(cfg)]], true);
+                return { next: cfg, key: session.key };
+            });
+        }));
+        b.append(scopeControl,
+            B('Экспорт настроек JSON', () => {
+                const profile = portableProfile();
+                for (const person of profile.profiles) delete person.avatar;
+                download('Story_Glass_Profile.json', { ...profileEnvelope(profile), playerBinding: appearance.player });
+            }),
+            B('Экспорт профиля ZIP', exportZip),
+            B('Скачать резервную копию переноса', async () => {
+                const { value } = await readLegacy('backup:' + (profileFallbackKey || storageKey));
+                if (value instanceof host.Blob) download('Story_Glass_Avatar_Backup.zip', value);
+                else showStatus('Для этой области пока нет резервной копии.');
+            }));
+        if (legacyProfile) b.append(B('Перенести старые аватарки', () => {
+            if (!host.confirm('Перенести аватарки на сервер? Сначала будет создана резервная копия.')) return;
+            updateStoredProfile(async session => {
+                const legacyKey = profileFallbackKey;
+                const legacy = await readLegacy(legacyKey);
+                if (!legacy.source || !session.active()) return;
+                const original = typeof legacy.value === 'string' ? JSON.parse(legacy.value) : legacy.value;
+                const blob = SGFiles.zip(new Map([['profile.json', jsonBytes(profileEnvelope(original))]]));
+                await backupLegacy(legacyKey, blob);
+                const next = await imageFiles.convert(structuredClone(cfg));
+                const staged = await stageLibrary(next);
+                if (!session.active()) return;
+                await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library]], true);
+                return { next: staged.profile, key: session.key,
+                    message: 'Аватарки перенесены. Старая запись и резервная копия сохранены.' };
+            });
+        }));
+
+        const fileInput = E('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.json,.zip,application/json,application/zip';
+        fileInput.addEventListener('change', () => {
+            const file = fileInput.files?.[0];
+            if (!file) return;
+            updateStoredProfile(async session => {
+                const zip = /\.zip$/i.test(file.name);
+                if (file.size > (zip ? SGFiles.maxArchive : 8 * 1024 * 1024)) throw new Error('Файл слишком большой.');
+                const entries = zip ? SGFiles.unzip(await file.arrayBuffer()) : null;
+                let data;
+                try {
+                    const text = entries ? new TextDecoder().decode(entries.get('profile.json')) : await file.text();
+                    data = JSON.parse(text.replace(/^\uFEFF/, ''));
+                } catch {
+                    throw new Error('Не удалось прочитать JSON профиля.');
+                }
+                if (!session.active()) return;
+                if (data?.format !== 'storyglass-profile' || data.version !== 1 || !data.profile
+                    || typeof data.profile !== 'object' || Array.isArray(data.profile)) throw new Error('Это не профиль Story Glass.');
+                const valid = C.validate({ ...data.profile, scope: cfg.scope });
+                const acceptedAvatars = new Set(valid.profiles.map(person => person.avatar).filter(Boolean));
+                if ((Array.isArray(data.profile.profiles) ? data.profile.profiles : []).some(person =>
+                    (person?.avatar && !acceptedAvatars.has(person.avatar))
+                    || (person?.avatarFile && !person.avatar && !SGFiles.reference(person.avatarFile)))) {
+                    throw new Error('В профиле есть неподдерживаемая аватарка.');
+                }
+                if (!host.confirm('Заменить настройки текущего профиля и сохранить его аватарки на сервере?')) return;
+                const next = await imageFiles.convert(valid, entries);
+                const staged = await stageLibrary(next, true, data.playerBinding);
+                if (!session.active()) return;
+                await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library],
+                    [appearanceKey(chatKey), staged.appearance]], true);
+                return { next: staged.profile, key: session.key, appearance: staged.appearance };
+            });
+        });
+        const label = E('label', '', 'Импорт профиля JSON или ZIP');
+        label.append(fileInput);
+        b.append(label, B('Сбросить текущий профиль', () => {
+            if (!host.confirm('Сбросить настройки? История сообщений останется.')) return;
+            updateStoredProfile(async session => {
+                const next = cfg.scope === 'chat' ? { ...cardProfile, scope: 'chat' } : globalBaseline();
+                const empty = SGLibrary.overrides();
+                await writeValues([[session.key, next], [appearanceKey(chatKey), empty]], true);
+                return { next, key: session.key, appearance: empty };
+            });
+        }));
+    }
+
+    async function updateStoredProfile(operation) {
+        const dialog = settings?.dialog;
+        if (!dialog || dialog.inert) return;
+        const owner = settings;
+        const chat = chatKey;
+        const key = storageKey;
+        const active = () => !stopped && settings === owner && chatKey === chat
+            && storageKey === key && keyFor(ctx()).chat === chat;
+        if (!storageKey || profileReadFailed) {
+            showStatus('Профиль не сохранён. Откройте SillyTavern в обычной вкладке браузера и обновите страницу.');
+            drawSettings();
+            return;
+        }
+        const previousStatus = status;
+        ++saveSequence;
+        dialog.inert = true;
+        showStatus('Сохраняю профиль…');
+        try {
+            const result = await operation({ active, key });
+            if (!active()) return;
+            if (result) {
+                cfg = result.next;
+                if (result.appearance) appearance = result.appearance;
+                adoptLayer(cfg);
+                legacyProfile = cfg.profiles.some(person => person.avatar);
+                storageKey = result.key;
+                revision++;
+                schedule();
+            }
+            showStatus(result ? result.message || 'Сохранено в настройках SillyTavern.' : previousStatus);
+            drawSettings();
+        } catch (error) {
+            if (active()) {
+                showStatus(error?.name === 'Error' ? error.message : storageError(error));
+                drawSettings();
+            }
+        } finally {
+            dialog.inert = false;
+        }
     }
 
     function cleanPrompt(data) {
@@ -872,17 +2262,24 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (!chatTypes.includes(generation.type) || !chatTypes.includes(data?.type ?? generation.type))
             return;
         try {
-            load(c);
+            if (!load(c)) return;
             if (!cfg.enabled || !cfg.clean)
                 return;
             if (!Array.isArray(data?.messages)) {
                 lastClean = 'Нет массива messages — очистка пропущена.';
                 return;
             }
-            const result = C.cleanMessages(data.messages, cfg);
+            const caughtUp = lastBuild.sync && !syncHistory(c).pending;
+            if (!caughtUp) {
+                lastClean = 'Индекс обновляется, запрос отправлен целиком.';
+                updateDiagnostics();
+                return;
+            }
+            const result = C.cleanMessages(data.messages, cfg, lastBuild.hasInlineMessage);
             if (result.removed)
                 data.messages = result.messages;
-            lastClean = 'Исключено ' + result.removed + ' блоков, лимит ' + cfg.keep + '.';
+            lastClean = 'Убрано блоков: ' + result.removed + '. Сохранено подтверждённых: ' + result.kept + '.';
+            updateDiagnostics();
         }
         catch (error) {
             lastClean = 'Ошибка: ' + error.message;
@@ -891,7 +2288,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function on(c, name, fn) {
-        const event = (c?.eventTypes ?? c?.event_types)?.[name];
+        const event = name.startsWith('/') ? name : (c?.eventTypes ?? c?.event_types)?.[name];
         if (!event || !c.eventSource)
             return;
         c.eventSource.on(event, fn);
@@ -914,6 +2311,43 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         schedule();
     }
 
+    function chatRenamed(event) {
+        if (!event || typeof event !== 'object') return;
+        const owner = SGProfiles.cardId(event.avatarId, event.groupId);
+        const oldName = SGProfiles.fileId(event.oldFileName), newName = SGProfiles.fileId(event.newFileName);
+        if (!owner || !oldName || !newName || oldName === newName) return;
+        const values = serverEntries() ?? {};
+        const card = values['locator:card:' + owner] || owner;
+        const from = values[SGProfiles.locator(card, oldName)];
+        const current = keyFor(ctx());
+        const isCurrent = current.card === card && current.name === newName;
+        const id = (!from?.retired && from?.id) || (isCurrent && current.tag ? current.chat : JSON.stringify([card, 'file', oldName]));
+        const tag = from?.tag || (isCurrent ? current.tag : '');
+        const alias = { id, tag, legacyNames: [...new Set([oldName, ...(from?.legacyNames ?? [])])] };
+        writeValues([[SGProfiles.locator(card, newName), alias]], true, true).then(() => {
+            if (stopped || keyFor(ctx()).card !== card || keyFor(ctx()).name !== newName) return;
+            chatKey = '';
+            schedule();
+        }).catch(error => console.warn('[Story Glass] Chat rename:', error));
+    }
+
+    function chatDeleted(filename, group) {
+        const current = keyFor(ctx());
+        const event = typeof filename === 'object' && filename !== null ? filename : null;
+        const groupId = event?.groupId ?? group;
+        const owner = event?.avatarId || groupId != null
+            ? SGProfiles.cardId(event?.avatarId, groupId)
+            : current.owner;
+        const name = SGProfiles.fileId(event?.fileName ?? event?.chatId ?? filename);
+        const values = serverEntries() ?? {};
+        const card = values['locator:card:' + owner] || owner;
+        const location = SGProfiles.locator(card, name);
+        if (!owner || !name || !values[location]?.id) return;
+        const old = values[location];
+        writeValues([[location, { ...old, retired: true, generation: SGLibrary.newId() }]], true, true)
+            .catch(error => console.warn('[Story Glass] Chat deletion:', error));
+    }
+
     function chatChanged() {
         generation = null;
         orderChanged();
@@ -925,7 +2359,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function esc(event) {
-        if (event.key === 'Escape')
+        if (event.key === 'Escape' && !settings?.dialog.inert)
             closeSettings();
     }
 
@@ -936,6 +2370,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (frame !== null)
             host.cancelAnimationFrame(frame);
         observer?.disconnect();
+        avatarObserver?.disconnect();
+        nativeObserver?.disconnect();
+        personaListObserver?.disconnect();
         for (const [source, event, fn] of subs) {
             if (typeof source.removeListener === 'function')
                 source.removeListener(event, fn);
@@ -944,7 +2381,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
         clear();
         closeSettings();
-        launcher?.remove();
+        wandItem?.remove();
         style?.remove();
         doc.removeEventListener('keydown', esc);
         lifetime.removeEventListener('pagehide', cleanup);
@@ -966,12 +2403,30 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_SWIPE_DELETED',
         ])
             on(c, name, messageChanged);
+        on(c, '/extblocks/generated', ({ messageId } = {}) => messageChanged(messageId));
         on(c, 'MESSAGE_DELETED', orderChanged);
         on(c, 'CHARACTER_FIRST_MESSAGE_SELECTED', () => messageChanged(0));
-        for (const name of ['APP_READY', 'MORE_MESSAGES_LOADED', 'PERSONA_CHANGED', 'CHARACTER_EDITED']) {
+        initNative(c);
+        for (const name of ['APP_READY', 'MORE_MESSAGES_LOADED']) {
             on(c, name, schedule);
         }
         on(c, 'CHAT_CHANGED', chatChanged);
+        on(c, 'CHAT_RENAMED', chatRenamed);
+        on(c, 'CHAT_DELETED', chatDeleted);
+        on(c, 'GROUP_CHAT_DELETED', name => {
+            const filename = SGProfiles.fileId(name);
+            const groups = (ctx()?.groups ?? []).filter(group => Array.isArray(group.chats)
+                && group.chats.some(item => SGProfiles.fileId(item) === filename));
+            if (groups.length) return;
+            const aliases = Object.keys(serverEntries() ?? {}).filter(key => key.startsWith('locator:chat:["group:'));
+            const owners = aliases.flatMap(key => {
+                try {
+                    const pair = JSON.parse(key.slice('locator:chat:'.length));
+                    return Array.isArray(pair) && pair[1] === filename ? [pair] : [];
+                } catch { return []; }
+            });
+            if (owners.length === 1) chatDeleted(name, owners[0][0].slice('group:'.length));
+        });
         const events = c.eventTypes ?? c.event_types;
         const startEvent = events?.GENERATION_AFTER_COMMANDS ? 'GENERATION_AFTER_COMMANDS' : 'GENERATION_STARTED';
         on(c, startEvent, (type, _options, dryRun) => {

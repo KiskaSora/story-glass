@@ -1,32 +1,54 @@
-# Story Glass 0.2.0
+# Story Glass v0.5.0
 
-## Standalone SillyTavern extension
+## Установка
 
-1. Turn off any Story Glass script in Tavern Helper / JS-Slash-Runner. For Little Hearts Club, turn off the older Little Hearts Club Dark Glass script as well.
-2. Extract the `story-glass` folder into your SillyTavern installation’s `data/<user-handle>/extensions/`. For a standard single-user install the path is `data/default-user/extensions/story-glass/manifest.json`. The ZIP is for manual extraction. If the configured data root differs, use that root.
-3. Refresh SillyTavern and look for **Story Glass** in Extensions. Open an RPG chat and use the gear on a panel or on the Story Glass bar above the chat.
+Распакуйте папку `story-glass` в `data/<пользователь>/extensions/` SillyTavern. При обновлении замените файлы в прежней папке расширения. Для Tavern Helper вместо этого импортируйте `Story_Glass_v0.5.0_JsRunner.json` в глобальные скрипты. Отключите прежний рендерер, обновите страницу и откройте **волшебную палочку → Story Glass**. Если включить обе новые версии, standalone берёт управление на себя.
 
-The extension runs directly in SillyTavern. It uses no separate server plugin, Tavern Helper, or external assets.
+## Файлы и перенос профилей
 
-## Tavern Helper / JS-Slash-Runner
+- Пользовательские изображения сохраняются штатным `POST /api/images/upload` в `/user/images/story_glass/`. Имя файла соответствует SHA‑256 конечных байтов. При совпадении хеша загруженный файл проверяется и используется повторно. Новые изображения переводятся в WebP размером до 256 px. Подходящие WebP сохраняются без перекодирования. Панель назначает источник аватарки при приближении к видимой области.
+- В `settings.json` под `extension_settings.StoryGlass` остаются параметры профиля, идентификаторы и ссылки на изображения с метаданными. Сохранение использует штатный механизм настроек SillyTavern. Перед подтверждением импорта и миграции приложение проверяет, появились ли данные в серверном файле настроек.
+- Для профиля с аватарками из старой версии откройте нужный чат и выберите **Профиль → Перенести старые аватарки**. Сначала Story Glass записывает и проверяет резервный ZIP в браузере. Затем проверяет байты загруженных файлов и подтверждение записи настроек на сервере. Исходная браузерная запись сохраняется после переноса. При сбое загрузки или подтверждения записи исходник и резервная копия остаются доступными. Резервный ZIP можно скачать кнопкой в той же вкладке. Перенос применяется к открытой области профиля, то есть к одному чату или ко всей карточке.
+- **Импорт профиля JSON или ZIP** принимает старый JSON со встроенными аватарками, JSON со ссылками на доступные на этом сервере файлы и переносимый ZIP. **Экспорт настроек JSON** включает пути; **Экспорт профиля ZIP** дополнительно включает сами WebP. Для переноса на другой сервер используйте ZIP. Поддерживаются ZIP без сжатия, созданные Story Glass, до 32 МБ.
 
-For the Runner edition, keep the standalone extension disabled in SillyTavern’s Extensions manager. Disable the old Story Glass and Little Hearts Club Dark Glass scripts. In Tavern Helper, import the separate `Story_Glass_v0.2_JsRunner.json` as a global script, then enable the imported v0.2 entry. Refresh the page after switching editions. The two v0.2 editions share one renderer slot. If both are enabled, the standalone edition owns the panel.
+## Профили и привязки чатов
 
-Both editions use the original `storyglass.v01.` browser storage keys, v1 JSON profile format, and chat/card scope. Browser profiles, devices, and SillyTavern URLs have separate storage. Use **Профиль → Экспорт с аватарками** to move your settings. On a shared computer, use your personal browser profile for private local settings.
+В **Профиль → Область профиля** выберите слой, который хотите изменить. Глобальные настройки содержат общие параметры и библиотеку. Общий профиль карточки определяет состав, группы, оформление, модули и шкалы. Новый чат сразу наследует этот профиль. Слой чата хранит ссылку на родителя и изменения относительно него, включая индивидуальные аватарки и привязку персоны. Старый профиль отдельного чата сохраняется как его раскладка; кнопка **Сделать текущий профиль общим для карточки** позволяет назначить её новым чатам карточки.
 
-## Little Hearts Club
+Story Glass использует идентификатор группы или серверный файл карточки. Чат определяется по идентификатору из метаданных SillyTavern и сохранённой на сервере привязке к файлу. Для старых чатов эта привязка защищает от временного идентификатора, который SillyTavern может создать при открытии. Переименование сохраняет связь со старой записью. Отдельная установка браузера получает настройки с того же сервера под тем же пользователем. Резервный ZIP нужен, если переносите настройки на другой сервер.
 
-Open the specific Little Hearts Club chat. In the Story Glass gear menu, go to **Профиль**, choose **Только текущий чат**, and import the separate private `Story_Glass_Little_Hearts_Profile.json`. It contains the original 11 avatars. To share the look across that card’s chats, select **Все чаты этой карточки** instead. Keep the private JSON with your personal files.
+Показатели в ходе сюжета, исходные инфоблоки, одежда, позы и события берутся из истории открытого чата и индексируются в памяти. В настройках хранятся определения шкал и параметры интерфейса.
 
-## Infoblocks and model context
+## Data Manager
 
-- Story Glass reads the active swipe of each assistant message and indexes the full loaded chat. Older outfits, scene events, and cumulative stats stay accessible even if their messages are outside the visible slice. A new message updates the index from the previous endpoint. Edits, swipes, and reorderings recalculate the affected history.
-- The original '<infoblock>' text stays in the message. Use **Другие данные → Исходный инфоблок** to read or copy it, or open the message editor. **Вид → Скрывать исходный тег** hides raw blocks that SillyTavern exposes as tag elements. If your build escapes or strips the tags and shows their contents in the narrative, import the bundled **Display Regex** in SillyTavern’s Regex extension to hide the default infoblock on screen. Turn off that Regex to show the block inline again.
-- The built-in context cleaner is off for new profiles. Leave it off to preserve the history selected by SillyTavern’s context window. Its opt-in Chat Completion mode trims only complete older blocks in outgoing assistant text. Request cleanup happens after prompt assembly and can remove information the model would otherwise see. The optional **Context Regex** is the original depth-4 fallback, including for Text Completion setups that use the Regex extension. Use at most one cleaner.
-- The **Промпт** tab generates a prompt for manual use in the character note or lorebook. The original classic markers, custom tags, themes, modules, stats, and avatar controls are available in both editions.
+Откройте **Story Glass → Данные → Проверить хранилище**. Здесь видны размеры серверных настроек, старых записей браузера, резервных копий и управляемых изображений; совпадающие профили; отсутствующие и переиспользуемые файлы. Если потерялась старая раскладка, откройте нужный чат, выберите источник в **Восстановление привязки** и подтвердите привязку. Старая запись сохранится.
 
-## Sources
+Перед очисткой можно раскрыть предпросмотр и отметить нужные изображения. Кандидатами считаются файлы Story Glass, на которые нет ссылок в проверенных настройках. Перед удалением Story Glass сохраняет проверяемый ZIP и повторно проверяет ссылки. **Скачать копию перед очисткой** и **Восстановить из резервного ZIP** позволяют вернуть выбранные файлы. Полный резервный ZIP содержит настройки, доступные старые записи текущего браузера и управляемые изображения. При восстановлении совпадающие серверные записи заменяются после подтверждения, а существующие старые браузерные записи сохраняются. Лимит архива составляет 32 МБ.
 
-- [SillyTavern UI extension guide](https://docs.sillytavern.app/for-contributors/writing-extensions/)
-- [SillyTavern release event definitions](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/events.js)
-- [SillyTavern release Chat Completion request hook](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js)
+## Персонажи и группы
+
+В **Персонажи → Изменить** задайте режим отображения, группу и числовой порядок. Меньшие числа отображаются раньше. Основные персонажи закреплены на панели. Участники групп доступны внутри группы. **Только сцена** показывает персонажа в сцене. **Скрыт** сохраняет данные персонажа и убирает его из визуальных списков.
+
+В **Группы** можно создать или отредактировать группу, задать ведущего персонажа, родителя, порядок и отдельную кнопку. Если у группы есть ведущий на основной панели, нажмите его аватар, чтобы открыть участников. Подгруппы раскрываются внутри родительской группы. Нажмите аватар участника, чтобы открыть одежду, состояние и позу. Повторное нажатие сворачивает раздел.
+
+## Глобальная библиотека и аватарки SillyTavern
+
+- **Библиотека** хранит имя, псевдонимы, цвет и источник аватарки отдельно от раскладки профиля. Старый состав можно сохранить в библиотеку кнопкой **Добавить текущий состав в библиотеку**. Профили со старыми встроенными аватарками сначала перенесите во вкладке **Профиль**.
+- **Персонажи → Добавить из глобальной библиотеки** подключает запись к новой RPG. У персонажа в профиле остаются связь с библиотекой, роль, группа, порядок и режим отображения. Показатели, архив событий, одежда и состояние вычисляются из истории открытого чата.
+- Для записи можно выбрать автоопределение, текущую персону, фиксированную персону, конкретную карточку, файл из библиотеки, собственный WebP или режим без аватарки. В автоопределении собственная аватарка используется первой. В разделе **Библиотека** можно задать общую привязку персоны игрока и отдельную привязку для открытого чата. Кнопка **Аватарка в этом чате** позволяет заменить источник для одного персонажа. Эти исключения действуют только в текущем чате даже при профиле на всю карточку.
+- Для нативных изображений сохраняется идентификатор файла SillyTavern. Браузер показывает оригинал напрямую. При переносе ZIP между серверами собственные WebP входят в архив, а нативные привязки разрешаются по идентификаторам на новом сервере. Если нужного файла там нет, выберите соответствующую персону или карточку вручную.
+- Повторный импорт использует глобальный ID или сопоставимый идентификатор старого профиля. Совпадения имени недостаточно для объединения. Для одноимённых персонажей в одной RPG задайте разные псевдонимы, чтобы однозначно сопоставлять строки инфоблока.
+
+## Little Hearts Club Legacy
+
+Личный архив `Little_Hearts_Club_Legacy_Private.zip` поставляется отдельно. Откройте нужный чат, выберите **Профиль → Только исключения текущего чата** и импортируйте архив. В нём 11 исходных WebP, имена, цвета и роли. Макет уже выбран.
+
+Если прежний профиль уже настроен, перенесите его аватарки и выберите **Вид → Макет профиля → Little Hearts Club Legacy**. Применение шаблона заменяет текущие группы после подтверждения. Четыре главных аватара расположены в порядке Сукуна, Сатору, Сугуру, Тодзи. Кнопка **Семья** открывает Сору и Хару. Существующий лорбук с `[В]`, `[С]`, `[Р]` и `[И]` поддерживается.
+
+## Совместимость
+
+Четыре темы, настройки мобильного вида, отрисовка последних пяти постов по умолчанию, кэш, диагностика и отображение текущего свайпа сохраняются. Story Glass читает X Blocks и сохранённые сообщения без изменения истории. Очистка Chat Completion включается отдельно и касается только копии подтверждённых текстовых инфоблоков в исходящем запросе. По умолчанию сохраняются два последних подтверждённых блока; неоднозначный текст, вставки X Blocks и пустые после очистки сообщения пропускаются. Прежние Regex в папке `optional-regex` остаются отдельными вариантами.
+
+- [UI-расширения SillyTavern](https://docs.sillytavern.app/for-contributors/writing-extensions/)
+- [Штатный API файлов изображений SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/images.js)
+- [Штатное сохранение настроек SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js)
