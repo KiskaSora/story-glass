@@ -1,3 +1,50 @@
+/*
+ * Lucide Static 1.15.0
+ * https://lucide.dev
+ * ISC License
+ *
+ * Copyright (c) 2026 Lucide Icons and Contributors
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * ---
+ *
+ * The following Lucide icons are derived from the Feather project:
+ *
+ * airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+ *
+ * The MIT License (MIT) (for the icons listed above)
+ *
+ * Copyright (c) 2013-present Cole Bemis
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 import { SGCore } from './core.js';
 import { SGFiles } from './files.js';
 import { SGGroups } from './groups.js';
@@ -49,24 +96,59 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         hide: '<path d="M3 3l18 18M10 5c7-1 12 7 12 7a16 16 0 0 1-3 4M6 6a17 17 0 0 0-4 6s4 7 10 7c2 0 4-.7 5-1.6"/>',
     };
     const settingIcons = {
-        plus: 'M12 5v14M5 12h14', back: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', close: 'm6 6 12 12M18 6 6 18',
-        look: 'M12 3v18M3 12h18M6 6l12 12M18 6 6 18', settings: 'M5 4v16m7-16v16m7-16v16M2 8h6m1 8h6m1-7h6',
-        library: 'M4 5h4v14H4zm6 0h4v14h-4zm6 1 3-1 3 13-3 1z', group: 'M4 7h16v13H4zM4 7V4h7l2 3',
-        main: 'M4 5h16v14H4zm4 10 2-4 2 2 3-3 2 5z', hidden: 'm4 4 16 16M6 8l-3 4s4 6 9 6c2 0 3-.4 5-1M10 6c5-1 9 3 11 6l-2 3',
-        time: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-16v6l4 2', weather: 'M6 19h12a4 4 0 1 0-1-8 5 5 0 0 0-10 1 4 4 0 0 0-1 7Z',
-        place: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Zm-7 2a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
-        mood: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 14q4 5 8 0M9 9h.1m5.9 0h.1', pose: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM4 10l8 2 8-2m-8 2v4m0 0-5 5m5-5 5 5',
-        stats: 'M12 20S3 14 3 8a5 5 0 0 1 9-2 5 5 0 0 1 9 2c0 6-9 12-9 12Z', thoughts: 'M8 16a6 6 0 1 1 2-11 6 6 0 1 1 2 10ZM6 19h.1M3 21h.1',
-        inventory: 'M4 7h16v13H4zm0 4h16M9 7V4h6v3m-5 7h4', money: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v10m3-8h-5a1.5 1.5 0 0 0 0 3h4a1.5 1.5 0 0 1 0 3H9',
-        health: 'M3 12h5l2-6 3 12 2-6h6', graph: 'M4 4v16h16M7 15l4-4 3 2 5-6',
-        prompt: 'm8 6-5 6 5 6m8-12 5 6-5 6m-3-14-2 16', storage: 'M4 5h16v6H4zm0 8h16v6H4zm3-5h.1m-.1 8h.1',
-        transfer: 'M7 3v16m-4-4 4 4 4-4m6 6V5m-4 4 4-4 4 4',
+        'accessibility': '<circle cx="16" cy="4" r="1" /><path d="m18 19 1-7-6 1" /><path d="m5 8 3-3 5.5 3-2.36 3.5" /><path d="M4.24 14.5a5 5 0 0 0 6.88 6" /><path d="M13.76 17.5a5 5 0 0 0-6.88-6" />',
+        'calendar-check': '<path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="m9 16 2 2 4-4" />',
+        'chart-line': '<path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="m19 9-5 5-4-4-3 3" />',
+        'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" />',
+        'activity': '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />',
+        'archive': '<rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" />',
+        'backpack': '<path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><path d="M8 10h8" /><path d="M8 18h8" /><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" /><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />',
+        'brain': '<path d="M12 18V5" /><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" /><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" /><path d="M18 18a4 4 0 0 0 2-7.464" /><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" /><path d="M6 18a4 4 0 0 1-2-7.464" /><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" />',
+        'calendar-days': '<path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />',
+        'chart-no-axes-combined': '<path d="M12 16v5" /><path d="M16 14.639V21" /><path d="M20 10.656V21" /><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" /><path d="M4 18.463V21" /><path d="M8 14.656V21" />',
+        'check': '<path d="M20 6 9 17l-5-5" />',
+        'chevron-left': '<path d="m15 18-6-6 6-6" />',
+        'chevron-right': '<path d="m9 18 6-6-6-6" />',
+        'circle-alert': '<circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" />',
+        'circle-help': '<circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />',
+        'clipboard': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />',
+        'clock': '<circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />',
+        'cloud': '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />',
+        'database': '<ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5V19A9 3 0 0 0 21 19V5" /><path d="M3 12A9 3 0 0 0 21 12" />',
+        'ellipsis': '<circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" />',
+        'eraser': '<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" />',
+        'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" />',
+        'file-text': '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />',
+        'folder-plus': '<path d="M12 10v6" /><path d="M9 13h6" /><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />',
+        'heart': '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />',
+        'heart-pulse': '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />',
+        'images': '<path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" /><path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" /><circle cx="13" cy="7" r="1" fill="currentColor" /><rect x="8" y="2" width="14" height="14" rx="2" />',
+        'layers-3': '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />',
+        'library': '<path d="m16 6 4 14" /><path d="M12 6v14" /><path d="M8 8v12" /><path d="M4 4v16" />',
+        'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" />',
+        'message-circle': '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />',
+        'monitor': '<rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" />',
+        'palette': '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /><circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /><circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /><circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /><circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />',
+        'plus': '<path d="M5 12h14" /><path d="M12 5v14" />',
+        'scan-line': '<path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" />',
+        'settings-2': '<path d="M14 17H5" /><path d="M19 7h-9" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" />',
+        'shirt': '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />',
+        'sliders-horizontal': '<path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" />',
+        'smile': '<circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" x2="9.01" y1="9" y2="9" /><line x1="15" x2="15.01" y1="9" y2="9" />',
+        'trash-2': '<path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />',
+        'upload': '<path d="M12 3v12" /><path d="m17 8-5-5-5 5" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />',
+        'user-round': '<circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" />',
+        'user-round-plus': '<path d="M2 21a8 8 0 0 1 13.292-6" /><circle cx="10" cy="8" r="5" /><path d="M19 16v6" /><path d="M22 19h-6" />',
+        'users-round': '<path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />',
+        'wallet': '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />',
+        'x': '<path d="M18 6 6 18" /><path d="m6 6 12 12" />',
+        'zap': '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />',
     };
 
-    function settingsIcon(key) {
+    function settingsIcon(name) {
         const box = E('span', 'sg-ui-icon');
-        const path = settingIcons[key];
-        box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (path ? '<path d="' + path + '"/>' : icons[key]) + '</svg>';
+        box.dataset.icon = name;
+        box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + settingIcons[name] + '</svg>';
         return box;
     }
 
@@ -443,9 +525,26 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return C.validate({ ...hydrateProfile(raw), scope });
     }
 
-    function showStatus(message) {
+    let statusTone = '', statusTimer;
+
+    function showStatus(message, tone = 'notice') {
+        host.clearTimeout(statusTimer);
         status = message;
-        if (settings) settings.info.textContent = message;
+        statusTone = message || tone === 'saved' ? tone : '';
+        updateSettingsFeedback();
+        if (settings && (statusTone === 'saved' || statusTone === 'notice')) {
+            statusTimer = host.setTimeout(() => showStatus(''), statusTone === 'saved' ? 1600 : 6000);
+        }
+    }
+
+    function updateSettingsFeedback() {
+        if (!settings?.feedback) return;
+        const { saved, notice, message, dismiss } = settings.feedback;
+        saved.hidden = statusTone !== 'saved';
+        notice.hidden = !status;
+        notice.dataset.tone = statusTone;
+        message.textContent = status;
+        dismiss.hidden = statusTone === 'busy';
     }
 
     function storageError(error) {
@@ -536,7 +635,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         profileReady = false;
         profileReadFailed = false;
         profileFallbackKey = '';
-        status = '';
+        showStatus('');
         revision++;
         performanceStats.hits = 0;
         performanceStats.misses = 0;
@@ -585,7 +684,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 if (!isCurrent()) return;
                 profileReadFailed = true;
                 console.warn('[Story Glass] Profile load:', error);
-                status = 'Не удалось прочитать настройки. Проверьте восстановление в менеджере данных.';
+                showStatus('Не удалось прочитать настройки. Проверьте восстановление в разделе «Хранилище».', 'error');
                 cfg = C.validate();
                 profileReady = true;
                 schedule();
@@ -608,26 +707,26 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         revision++;
         schedule();
         if (!storageKey || profileReadFailed) {
-            showStatus('Хранилище недоступно. Изменения видны до обновления страницы. Профиль можно экспортировать.');
+            showStatus('Хранилище недоступно. Изменения видны до обновления страницы. Профиль можно экспортировать.', 'error');
             return;
         }
 
         if (cfg.profiles.some(person => person.avatar)) {
-            showStatus('Чтобы сохранить настройки, перенесите аватарки в разделе «Профиль».');
+            showStatus('Перенесите старые аватарки через «Настройки → Импорт и экспорт», чтобы сохранить профиль.', 'error');
             return;
         }
         const key = chatKey;
         const sequence = ++saveSequence;
         const snapshot = structuredClone(cfg);
         adoptLayer(snapshot);
-        showStatus('Сохраняю профиль…');
+        showStatus('');
         const entries = [[storageKey, snapshot]];
         if (legacyAppearance && !serverEntries()?.[appearanceKey(chatKey)]) entries.push([appearanceKey(chatKey), appearance]);
         writeValues(entries, true).then(() => {
-            if (!stopped && chatKey === key && saveSequence === sequence) showStatus('Сохранено в настройках SillyTavern.');
+            if (!stopped && chatKey === key && saveSequence === sequence && settings) showStatus('', 'saved');
         }, error => {
             if (!stopped && chatKey === key && saveSequence === sequence) {
-                showStatus(storageError(error) + ' Изменения видны до обновления страницы. Профиль можно экспортировать.');
+                showStatus(storageError(error) + ' Изменения видны до обновления страницы. Профиль можно экспортировать.', 'error');
             }
         });
     }
@@ -1254,7 +1353,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             wandItem = E('button', 'sg-wand-item');
             wandItem.type = 'button';
             wandItem.id = 'story-glass-wand-item';
-            const symbol = E('span', 'sg-wand-symbol', '✦');
+            const symbol = settingsIcon('layers-3');
+            symbol.classList.add('sg-wand-symbol');
             symbol.setAttribute('aria-hidden', 'true');
             wandItem.append(symbol, E('span', '', 'Story Glass'));
             wandItem.addEventListener('click', async () => {
@@ -1463,10 +1563,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         save();
         if (repaint)
             drawSettings();
-        else if (settings) {
-            skin(settings.dialog);
-            settings.info.textContent = status;
-        }
+        else if (settings) skin(settings.dialog);
     }
 
     function closeSettings() {
@@ -1476,6 +1573,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             settings.overlay.remove();
             if (reopen) { chatKey = ''; schedule(); }
             settings = null;
+            if (statusTone !== 'error') showStatus('');
         }
     }
 
@@ -1494,7 +1592,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (e.target === overlay && !dialog.inert)
                 closeSettings();
         });
-        settings = { overlay, dialog, info: note(''), opened: new Set() };
+        settings = { overlay, dialog, opened: new Set() };
         drawSettings();
         dialog.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true });
     }
@@ -1502,7 +1600,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function disclosure(label, iconName, build, key = label) {
         const details = E('details', 'sg-ui-disclosure');
         const summary = E('summary');
-        summary.append(settingsIcon(iconName), E('span', 'sg-grow', label), settingsIcon('next'));
+        summary.append(settingsIcon(iconName), E('span', 'sg-grow', label), settingsIcon('chevron-right'));
         const body = E('div', 'sg-ui-disclosure-body');
         details.append(summary, body);
         const opened = settings.opened;
@@ -1524,9 +1622,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const help = E('details', 'sg-ui-hint'), summary = E('summary');
         summary.title = text;
         summary.setAttribute('aria-label', 'Подсказка');
-        summary.append(settingsIcon('thoughts'));
+        summary.append(settingsIcon('circle-help'));
         help.append(summary, note(text));
         return help;
+    }
+
+    function fileLabel(text, input) {
+        return append(E('label', 'sg-ui-file-label'),
+            append(E('span', 'sg-ui-label-icon'), settingsIcon('upload'), E('span', '', text)), input);
     }
 
     function finishPeopleEditor() {
@@ -1544,17 +1647,21 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         dialog.replaceChildren();
         settings.report = null;
         const top = E('header', 'sg-ui-header');
+        const saved = append(E('span', 'sg-ui-saved'), settingsIcon('check'), E('span', 'sg-ui-sr-only', 'Сохранено'));
+        saved.setAttribute('role', 'status');
+        saved.title = 'Сохранено';
         top.append(E('div', 'sg-ui-title', 'Story Glass'), E('span', 'sg-ui-scope', cfg.scope === 'card' ? 'Карточка' : 'Чат'),
-            settingsButton('close', 'Закрыть', closeSettings));
+            saved, settingsButton('x', 'Закрыть', closeSettings));
         dialog.append(top);
         const body = E('div', 'sg-ui-content');
+        body.dataset.tab = settingsTab;
         body.id = 'sg-settings-content';
         body.setAttribute('role', 'tabpanel');
         body.setAttribute('aria-labelledby', 'sg-settings-tab-' + settingsTab);
         const nav = E('nav', 'sg-ui-nav');
         nav.setAttribute('role', 'tablist');
         nav.setAttribute('aria-label', 'Настройки Story Glass');
-        const tabs = [['people', 'Персонажи', 'cast'], ['look', 'Оформление', 'look'], ['settings', 'Настройки', 'settings']];
+        const tabs = [['people', 'Персонажи', 'users-round'], ['look', 'Оформление', 'palette'], ['settings', 'Настройки', 'settings-2']];
         const activate = key => {
             settingsTab = key;
             settings.peopleView = '';
@@ -1577,9 +1684,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             });
             nav.append(button);
         }
-        settings.info = E('div', 'sg-ui-status', status);
-        settings.info.setAttribute('role', 'status');
-        dialog.append(body, settings.info, nav);
+        const notice = E('div', 'sg-ui-notice');
+        const message = E('span', 'sg-grow');
+        message.setAttribute('role', 'status');
+        const dismiss = settingsButton('x', 'Закрыть уведомление', () => showStatus(''));
+        notice.append(settingsIcon('circle-alert'), message, dismiss);
+        settings.feedback = { saved, notice, message, dismiss };
+        updateSettingsFeedback();
+        dialog.append(notice, body, nav);
         if (settingsTab === 'people') peopleSettings(body);
         else if (settingsTab === 'look') appearanceSettings(body);
         else controlSettings(body);
@@ -1613,8 +1725,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             avatars.append(append(E('div', 'sg-ui-preview-person'), avatar(person), E('span', 'lhc-name', person.name)));
         }
         if (!people.length) {
-            for (const key of ['main', 'scene', 'stats']) {
-                avatars.append(append(E('div', 'sg-ui-preview-person'), append(E('span', 'sg-avatar'), settingsIcon(key))));
+            for (let i = 0; i < 3; i++) {
+                avatars.append(append(E('div', 'sg-ui-preview-person'), append(E('span', 'sg-avatar'), settingsIcon('user-round'))));
             }
         }
         const scores = [...avatars.children].map(portrait => {
@@ -1622,7 +1734,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             portrait.append(score);
             return score;
         });
-        preview.append(title, avatars, append(E('div', 'sg-ui-preview-footer'), settingsIcon('scene'), settingsIcon('events'), settingsIcon('chat')));
+        preview.append(title, avatars, append(E('div', 'sg-ui-preview-footer'), settingsIcon('shirt'), settingsIcon('calendar-check'), settingsIcon('message-circle')));
         const update = (key, value) => {
             const visual = key ? { ...cfg, [key]: value } : cfg;
             title.textContent = visual.title;
@@ -1653,34 +1765,41 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function controlSettings(body) {
         body.append(
-            check('Включить панель для этого профиля', cfg.enabled, value => change('enabled', value)),
-            select('Режим', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], value => change('mode', value)),
-            disclosure('Модули', 'settings', moduleSettings),
-            disclosure('Показатели', 'stats', metricsSettings),
-            disclosure('Производительность', 'graph', panel => {
+            check('Панель Story Glass', cfg.enabled, value => change('enabled', value)),
+            select('Режим панели', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], value => change('mode', value)),
+            disclosure('Модули', 'layout-grid', moduleSettings),
+            disclosure('Показатели', 'chart-no-axes-combined', metricsSettings),
+            disclosure('Производительность', 'zap', panel => {
                 const depth = field('Глубина отрисовки, постов', cfg.renderDepth, value => change('renderDepth', value), 'number');
                 depth.lastElementChild.min = '0';
                 depth.lastElementChild.max = '100';
                 panel.append(append(E('div', 'sg-ui-hint-row'), depth, settingHint('0 показывает все загруженные посты. История показателей и событий учитывается целиком.')),
                     check('Скрывать исходный инфоблок на экране', cfg.hideRaw, value => change('hideRaw', value)));
-                contextSettings(panel);
-                panel.append(disclosure('Диагностика', 'graph', diagnosticSettings));
+                panel.append(disclosure('Контекст', 'eraser', contextSettings));
+                panel.append(disclosure('Диагностика', 'activity', diagnosticSettings));
             }),
-            disclosure('Промпт', 'prompt', promptSettings),
-            disclosure('Хранилище', 'storage', dataManager),
-            disclosure('Импорт и экспорт', 'transfer', dataSettings),
+            disclosure('Промпт', 'file-text', promptSettings),
+            disclosure('Хранилище', 'database', dataManager),
+            disclosure('Импорт и экспорт', 'archive', dataSettings),
         );
     }
 
     function moduleSettings(body) {
         const grid = E('div', 'sg-ui-module-grid');
+        const glyphs = {
+            date: 'calendar-days', time: 'clock', weather: 'cloud', place: 'map-pin',
+            mood: 'smile', clothes: 'shirt', pose: 'accessibility', stats: 'chart-no-axes-combined',
+            thoughts: 'brain', events: 'calendar-check', chat: 'message-circle', inventory: 'backpack',
+            money: 'wallet', health: 'heart-pulse', graph: 'chart-line',
+        };
         for (const [key, label] of Object.entries(C.modules)) {
-            const button = settingsButton(key === 'date' ? 'events' : key === 'clothes' ? 'scene' : key, label, () => {
+            const button = settingsButton(glyphs[key], label, () => {
                 cfg.modules[key] = !cfg.modules[key];
                 button.setAttribute('aria-pressed', String(cfg.modules[key]));
                 save();
             }, true);
             button.setAttribute('aria-pressed', String(cfg.modules[key]));
+            button.append(settingsIcon('check'));
             grid.append(button);
         }
         body.append(grid, settingHint('Переключатели меняют панель и конструктор промпта. Чтобы изменить вывод модели, обновите её инструкцию в разделе «Промпт».'));
@@ -1721,7 +1840,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const owner = settings;
             if (!owner || !image) return;
             owner.dialog.inert = true;
-            showStatus('Сохраняю аватарку…');
+            showStatus('Загружаю аватарку…', 'busy');
             try {
                 const ref = await imageFiles.optimize(image);
                 if (settings === owner) {
@@ -1730,13 +1849,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     drawSettings();
                 }
             } catch (error) {
-                if (settings === owner) showStatus(error.message);
+                if (settings === owner) showStatus(error.message, 'error');
             } finally {
                 owner.dialog.inert = false;
             }
         });
-        const label = E('label', '', 'Загрузить свою аватарку');
-        label.append(file);
+        const label = E('label', 'sg-ui-file-label');
+        label.append(append(E('span', 'sg-ui-label-icon'), settingsIcon('images'), E('span', '', 'Загрузить свою аватарку')), file);
         return label;
     }
 
@@ -1833,7 +1952,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     drawSettings();
                 }));
             }
-            panel.append(disclosure('Дополнительно', 'settings', advanced => {
+            panel.append(disclosure('Дополнительно', 'ellipsis', advanced => {
                 advanced.append(field('Псевдонимы в библиотеке', draft.aliases.join(', '), value => draft.aliases = value.split(',')));
             }, 'library-advanced'));
             panel.append(row(B('Сохранить в библиотеке', () => {
@@ -1876,7 +1995,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 drawSettings();
             }));
         }
-        panel.append(strip, disclosure('Персона игрока', 'cast', body => playerPreferences(body, source)));
+        panel.append(strip, disclosure('Персона игрока', 'user-round', body => playerPreferences(body, source)));
     }
 
     function portableProfile() {
@@ -1950,15 +2069,15 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         drawSettings();
     }
 
-    function peopleHeader(body, title) {
+    function peopleHeader(body, title, glyph) {
         const bar = E('div', 'sg-ui-editor-header');
-        bar.append(settingsButton('back', 'Назад', () => {
+        bar.append(settingsButton('chevron-left', 'Назад', () => {
             if (settings.avatarEdit) settings.avatarEdit = null;
             else if (settings.libraryEdit) settings.libraryEdit = null;
             else if (settings.peopleView) settings.peopleView = '';
             else return finishPeopleEditor();
             drawSettings();
-        }), E('div', '', title));
+        }), ...(glyph ? [settingsIcon(glyph)] : []), E('div', '', title));
         body.append(bar);
     }
 
@@ -2010,7 +2129,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const extra = editor.querySelector('.sg-ui-other-group');
             if (extra) extra.hidden = SGGroups.display(p) === 'group';
         };
-        for (const [value, glyph] of [['main', 'main'], ['group', 'cast'], ['scene', 'scene'], ['hidden', 'hidden']]) {
+        for (const [value, glyph] of [['main', 'monitor'], ['group', 'users-round'], ['scene', 'scan-line'], ['hidden', 'eye-off']]) {
             const mode = settingsButton(glyph, SGGroups.displays[value], () => {
                 p.display = value;
                 p.pin = value === 'main';
@@ -2022,7 +2141,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             modes.append(mode);
         }
         showGroup();
-        editor.append(modes, groupArea, disclosure('Дополнительно', 'settings', advanced => {
+        editor.append(modes, groupArea, disclosure('Дополнительно', 'ellipsis', advanced => {
             const aliases = field('Псевдонимы и короткие ID', p.aliases.join(', '), value => p.aliases = value.split(',').map(item => item.trim()).filter(Boolean));
             aliases.lastElementChild.readOnly = Boolean(linked);
             const otherGroup = groupSelect('Группа персонажа', 'Без группы');
@@ -2097,13 +2216,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             return memberPicker(body, settings.memberPicker);
         }
         if (settings.avatarEdit) {
-            peopleHeader(body, 'Аватарка в этом чате');
+            peopleHeader(body, 'Аватарка в этом чате', 'images');
             return avatarException(body, settings.avatarEdit);
         }
         if (settings.edit) return personEditor(body, settings.edit);
         const toolbar = E('div', 'sg-ui-people-tools');
-        toolbar.append(settingsButton('plus', 'Добавить персонажа', () => openMemberPicker(), true),
-            settingsButton('group', 'Создать группу', () => {
+        toolbar.append(settingsButton('user-round-plus', 'Добавить персонажа', () => openMemberPicker(), true),
+            settingsButton('folder-plus', 'Создать группу', () => {
                 settings.groupEdit = { id: '', title: '', parentId: '', leaderId: '', order: cfg.groups.length, shortcut: false };
                 drawSettings();
             }), settingsButton('library', 'Библиотека', () => {
@@ -2119,7 +2238,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const head = E('div', 'sg-ui-family-heading');
             if (leader) head.append(portraitButton(leader, () => editProfile(leader)));
             if (!leader || group && group.title !== leader.name) head.append(E('span', 'sg-ui-family-name', group.title));
-            if (group) head.append(settingsButton('settings', 'Настроить группу «' + group.title + '»', () => {
+            if (group) head.append(settingsButton('sliders-horizontal', 'Настроить группу «' + group.title + '»', () => {
                 settings.groupEdit = { ...group };
                 drawSettings();
             }));
@@ -2156,7 +2275,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             for (const person of other) strip.append(portraitButton(person, () => editProfile(person)));
             body.append(strip);
         }
-        body.append(disclosure('Дополнительно', 'settings', panel => {
+        body.append(disclosure('Дополнительно', 'ellipsis', panel => {
             panel.append(check('Автоматически находить персонажей в инфоблоках', cfg.autoDetect, value => {
                 change('autoDetect', value);
                 refreshPeople = true;
@@ -2171,75 +2290,84 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
 
     function metricsSettings(b) {
-        b.append(settingHint('[Р] Имя:affinity:+1; Имя:trust:=25. Число без знака или с = задаёт значение. +/− прибавляет или вычитает. Расчёт идёт по истории.'));
         const add = () => {
             if (cfg.metrics.length >= 20) {
-                status = 'Максимум 20 показателей.';
-                drawSettings();
-                return;
+                return showStatus('Максимум 20 показателей.', 'error');
             }
-            cfg.metrics.push({
+            const metric = {
                 id: 'stat' + Date.now().toString(36), name: 'Новый показатель', min: 0, max: 100, initial: 0, style: 'bar', color: cfg.accent
-            });
+            };
+            cfg.metrics.push(metric);
+            settings.opened.add(metric);
             save();
             drawSettings();
         };
-        b.append(B('+ Добавить показатель', add));
+        b.append(append(E('div', 'sg-ui-section-tools'), settingsButton('plus', 'Добавить показатель', add, true),
+            settingHint('[Р] Имя:affinity:+1; Имя:trust:=25. Число без знака или с = задаёт значение. +/− прибавляет или вычитает.')));
         for (const [i, m] of cfg.metrics.entries()) {
-            const box = E('div', 'sg-box');
             const update = (k, v) => {
                 const next = { ...m, [k]: v };
                 if (!/^[a-z][a-z0-9_-]{0,31}$/i.test(next.id) || cfg.metrics.some((x, j) => j !== i && C.norm(x.id) === C.norm(next.id)) || !Number.isFinite(next.min) || !Number.isFinite(next.max) || next.min >= next.max) {
-                    status = 'Неверный ID, дубликат или диапазон.';
-                    settings.info.textContent = status;
-                    return;
+                    return showStatus('Проверьте ID и диапазон. ID должны быть уникальными.', 'error');
                 }
                 Object.assign(m, next);
                 m.initial = Math.max(m.min, Math.min(m.max, m.initial));
                 save();
+                if (k === 'name' || k === 'style') drawSettings();
             };
-            box.append(field('Название', m.name, v => update('name', v)), field('ID (латиница)', m.id, v => update('id', v)), append(E('div', 'sg-statrow'), field('Мин.', m.min, v => update('min', v), 'number'), field('Макс.', m.max, v => update('max', v), 'number'), field('Старт', m.initial, v => update('initial', v), 'number')), select('Вид', m.style, [['hearts', 'Сердце'], ['bar', 'Шкала'], ['number', 'Число']], v => update('style', v)), field('Цвет', m.color, v => update('color', v), 'color'), B('Удалить', () => {
-                cfg.metrics.splice(i, 1);
-                save();
-                drawSettings();
-            }));
-            b.append(box);
+            b.append(disclosure(m.name, m.style === 'hearts' ? 'heart' : 'chart-line', box => {
+                box.append(append(E('div', 'sg-ui-color-row'), field('Название', m.name, v => update('name', v)),
+                    field('Цвет', m.color, v => update('color', v), 'color')),
+                    append(E('div', 'sg-statrow'), field('Мин.', m.min, v => update('min', v), 'number'),
+                        field('Макс.', m.max, v => update('max', v), 'number'), field('Старт', m.initial, v => update('initial', v), 'number')),
+                    append(E('div', 'sg-grid'), select('Вид', m.style, [['hearts', 'Сердце'], ['bar', 'Шкала'], ['number', 'Число']], v => update('style', v)),
+                        field('ID (латиница)', m.id, v => update('id', v))),
+                    settingsButton('trash-2', 'Удалить показатель', () => {
+                        settings.opened.delete(m);
+                        cfg.metrics.splice(i, 1);
+                        save();
+                        drawSettings();
+                    }, true));
+            }, m));
         }
     }
 
     function promptSettings(b) {
-        b.append(settingHint('Classic и Little Hearts Club распознаются автоматически. Для другого формата настройте маркеры и замените прежнюю инструкцию в Character Note или лорбуке.'));
-        b.append(field('Внешний тег без скобок', cfg.tag, v => change('tag', v, true)));
-        const grid = E('div', 'sg-grid');
-        for (const k of Object.keys(C.sections))
-            grid.append(field(k, cfg.sections[k], v => {
+        b.append(append(E('div', 'sg-ui-hint-row'), field('Внешний тег без скобок', cfg.tag, v => change('tag', v, true)),
+            settingHint('Classic и Little Hearts Club распознаются автоматически. Для своего формата обновите маркеры и инструкцию в лорбуке или Character Note.')));
+        const grid = E('div', 'sg-ui-marker-grid');
+        const labels = { world: 'Сцена', people: 'Персонажи', stats: 'Показатели', thoughts: 'Мысли', events: 'События',
+            chat: 'Сообщения', inventory: 'Инвентарь', money: 'Деньги', health: 'Здоровье' };
+        for (const [k, label] of Object.entries(labels))
+            grid.append(field(label, cfg.sections[k], v => {
                 cfg = C.validate({ ...cfg, sections: { ...cfg.sections, [k]: v } });
                 save();
                 drawSettings();
             }));
-        b.append(grid);
         const ta = E('textarea');
         ta.value = C.prompt(cfg);
         ta.readOnly = true;
-        b.append(ta, B('Копировать промпт', async () => {
+        ta.setAttribute('aria-label', 'Текст промпта');
+        const details = disclosure('Текст промпта', 'file-text', box => box.append(ta));
+        b.append(grid, settingsButton('clipboard', 'Копировать промпт', async () => {
             try {
                 await host.navigator.clipboard.writeText(ta.value);
-                status = 'Промпт скопирован.';
+                showStatus('Промпт скопирован.');
             }
             catch {
+                details.open = true;
+                details.lastElementChild.append(ta);
                 ta.focus();
                 ta.select();
-                status = 'Выделено — скопируйте вручную.';
+                showStatus('Текст выделен для копирования.');
             }
-            if (settings)
-                settings.info.textContent = status;
-        }));
+        }, true), details);
     }
 
     function contextSettings(b) {
         b.append(
-            check('Очищать исходящий запрос Chat Completion', cfg.clean, v => change('clean', v)),
-            settingHint('В запросе остаются два последних подтверждённых инфоблока. История чата и блоки X Blocks сохраняются. Используйте один способ очистки.'),
+            append(E('div', 'sg-ui-hint-row'), check('Очищать запрос Chat Completion', cfg.clean, v => change('clean', v)),
+                settingHint('В запросе остаются два последних подтверждённых инфоблока. История чата и блоки X Blocks сохраняются. Используйте один способ очистки.')),
             note('Последняя проверка · ' + lastClean),
         );
     }
@@ -2294,7 +2422,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const owner = settings;
         if (!owner || owner.dialog.inert) return;
         owner.dialog.inert = true;
-        showStatus('Собираю ZIP…');
+        showStatus('Собираю ZIP…', 'busy');
         try {
             const snapshot = portableProfile();
             const entries = new Map([['profile.json', jsonBytes({ ...profileEnvelope(snapshot), playerBinding: appearance.player })]]);
@@ -2307,7 +2435,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             download('Story_Glass_Profile.zip', SGFiles.zip(entries));
             if (settings === owner) showStatus('Переносимый профиль собран.');
         } catch (error) {
-            if (settings === owner) showStatus(error.message);
+            if (settings === owner) showStatus(error.message, 'error');
         } finally {
             owner.dialog.inert = false;
         }
@@ -2400,11 +2528,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const owner = settings;
         if (!owner || owner.dialog.inert) return;
         owner.dialog.inert = true;
-        showStatus('Работаю с хранилищем…');
+        showStatus('Работаю с хранилищем…', 'busy');
         void action(owner).catch(error => {
             console.warn('[Story Glass] Data Manager:', error);
-            if (settings === owner) showStatus(error.message || 'Операция не завершилась.');
-        }).finally(() => { owner.dialog.inert = false; });
+            if (settings === owner) showStatus(error.message || 'Операция не завершилась.', 'error');
+        }).finally(() => {
+            owner.dialog.inert = false;
+            if (settings === owner && statusTone === 'busy') showStatus('');
+        });
     }
 
     async function auditData(owner) {
@@ -2495,9 +2626,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 owner.reopenChat = true;
             });
         });
-        const label = E('label', '', 'Восстановить из резервного ZIP');
-        label.append(restoreInput);
-        panel.append(label);
+        panel.append(fileLabel('Восстановить из резервного ZIP', restoreInput));
 
         const audit = owner.audit;
         if (!audit) return;
@@ -2705,9 +2834,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 return { next: staged.profile, key: session.key, appearance: staged.appearance };
             });
         });
-        const label = E('label', '', 'Импорт профиля JSON или ZIP');
-        label.append(fileInput);
-        b.append(label, B('Сбросить текущий профиль', () => {
+        b.append(fileLabel('Импорт профиля JSON или ZIP', fileInput), B('Сбросить текущий профиль', () => {
             if (!host.confirm('Сбросить настройки? История сообщений останется.')) return;
             updateStoredProfile(async session => {
                 const next = cfg.scope === 'chat' ? { ...cardProfile, scope: 'chat' } : globalBaseline();
@@ -2727,14 +2854,15 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const active = () => !stopped && settings === owner && chatKey === chat
             && storageKey === key && keyFor(ctx()).chat === chat;
         if (!storageKey || profileReadFailed) {
-            showStatus('Профиль не сохранён. Откройте SillyTavern в обычной вкладке браузера и обновите страницу.');
+            showStatus('Профиль не сохранён. Откройте SillyTavern в обычной вкладке браузера и обновите страницу.', 'error');
             drawSettings();
             return;
         }
         const previousStatus = status;
         ++saveSequence;
         dialog.inert = true;
-        showStatus('Сохраняю профиль…');
+        const previousTone = statusTone;
+        showStatus('');
         try {
             const result = await operation({ active, key });
             if (!active()) return;
@@ -2747,11 +2875,16 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 revision++;
                 schedule();
             }
-            showStatus(result ? result.message || 'Сохранено в настройках SillyTavern.' : previousStatus);
+            if (result) {
+                if (result.message) showStatus(result.message);
+                else showStatus('', 'saved');
+            } else if (previousTone === 'error') {
+                showStatus(previousStatus, previousTone);
+            }
             drawSettings();
         } catch (error) {
             if (active()) {
-                showStatus(error?.name === 'Error' ? error.message : storageError(error));
+                showStatus(error?.name === 'Error' ? error.message : storageError(error), 'error');
                 drawSettings();
             }
         } finally {
