@@ -44,6 +44,42 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const icons = {
         scene: '<path d="M8 3l4 2 4-2 5 4-3 4-2-1v11H8V10l-2 1-3-4z"/>', cast: '<circle cx="9" cy="7" r="3"/><circle cx="17" cy="10" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 15a4 4 0 0 1 5 4v1"/>', events: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/>', chat: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 0 1 7-13h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
     };
+    const legacyEyeIcons = {
+        eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+        hide: '<path d="M3 3l18 18M10 5c7-1 12 7 12 7a16 16 0 0 1-3 4M6 6a17 17 0 0 0-4 6s4 7 10 7c2 0 4-.7 5-1.6"/>',
+    };
+    const settingIcons = {
+        plus: 'M12 5v14M5 12h14', back: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', close: 'm6 6 12 12M18 6 6 18',
+        look: 'M12 3v18M3 12h18M6 6l12 12M18 6 6 18', settings: 'M5 4v16m7-16v16m7-16v16M2 8h6m1 8h6m1-7h6',
+        library: 'M4 5h4v14H4zm6 0h4v14h-4zm6 1 3-1 3 13-3 1z', group: 'M4 7h16v13H4zM4 7V4h7l2 3',
+        main: 'M4 5h16v14H4zm4 10 2-4 2 2 3-3 2 5z', hidden: 'm4 4 16 16M6 8l-3 4s4 6 9 6c2 0 3-.4 5-1M10 6c5-1 9 3 11 6l-2 3',
+        time: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-16v6l4 2', weather: 'M6 19h12a4 4 0 1 0-1-8 5 5 0 0 0-10 1 4 4 0 0 0-1 7Z',
+        place: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Zm-7 2a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+        mood: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 14q4 5 8 0M9 9h.1m5.9 0h.1', pose: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM4 10l8 2 8-2m-8 2v4m0 0-5 5m5-5 5 5',
+        stats: 'M12 20S3 14 3 8a5 5 0 0 1 9-2 5 5 0 0 1 9 2c0 6-9 12-9 12Z', thoughts: 'M8 16a6 6 0 1 1 2-11 6 6 0 1 1 2 10ZM6 19h.1M3 21h.1',
+        inventory: 'M4 7h16v13H4zm0 4h16M9 7V4h6v3m-5 7h4', money: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v10m3-8h-5a1.5 1.5 0 0 0 0 3h4a1.5 1.5 0 0 1 0 3H9',
+        health: 'M3 12h5l2-6 3 12 2-6h6', graph: 'M4 4v16h16M7 15l4-4 3 2 5-6',
+        prompt: 'm8 6-5 6 5 6m8-12 5 6-5 6m-3-14-2 16', storage: 'M4 5h16v6H4zm0 8h16v6H4zm3-5h.1m-.1 8h.1',
+        transfer: 'M7 3v16m-4-4 4 4 4-4m6 6V5m-4 4 4-4 4 4',
+    };
+
+    function settingsIcon(key) {
+        const box = E('span', 'sg-ui-icon');
+        const path = settingIcons[key];
+        box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (path ? '<path d="' + path + '"/>' : icons[key]) + '</svg>';
+        return box;
+    }
+
+    function settingsButton(key, label, action, showLabel = false) {
+        const button = E('button', 'sg-ui-action');
+        button.type = 'button';
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.addEventListener('click', action);
+        button.append(settingsIcon(key));
+        if (showLabel) button.append(E('span', '', label));
+        return button;
+    }
 
     function icon(k) {
         const n = E('span', 'sg-icon');
@@ -63,6 +99,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const touched = new Set();
     let indexedRevision = -1;
     let wandItem = null;
+    let wandThemeObserver;
     let refreshPeople = false;
     const pendingAvatars = new WeakMap();
     const avatarObserver = typeof host.IntersectionObserver === 'function'
@@ -79,7 +116,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const performanceStats = { hits: 0, misses: 0, samples: [], last: null };
     let indexKey = '';
     let seedKey = '';
-    let cfg = C.defaults(), chatKey = '', cardKey = '', storageKey = '', profileFallbackKey = '', cardProfile = C.defaults(), chatProfile = C.defaults(), legacyAppearance = null, lastBuild = { known: new Map(), records: new Map() }, revision = 0, frame = null, stopped = false, settings = null, settingsTab = 'main', status = '', area = null, observer = null, cache = new WeakMap(), parseKey = '', generation = null, lastClean = 'Не запускалась';
+    let cfg = C.defaults(), chatKey = '', cardKey = '', storageKey = '', profileFallbackKey = '', cardProfile = C.defaults(), chatProfile = C.defaults(), legacyAppearance = null, lastBuild = { known: new Map(), records: new Map() }, revision = 0, frame = null, stopped = false, settings = null, settingsTab = 'people', status = '', area = null, observer = null, cache = new WeakMap(), parseKey = '', generation = null, lastClean = 'Не запускалась';
     const widgets = new Map(), subs = [];
 
     let databaseRequest;
@@ -595,16 +632,16 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         });
     }
 
-    function skin(e) {
-        e.dataset.theme = cfg.theme;
-        e.dataset.compact = String(cfg.compact);
-        e.dataset.blur = String(cfg.blurEnabled && cfg.blur > 0);
-        e.style.setProperty('--sg-alpha', cfg.opacity / 100);
-        e.style.setProperty('--sg-radius', cfg.radius + 'px');
-        e.style.setProperty('--sg-blur', cfg.blur + 'px');
-        e.style.setProperty('--sg-avatar', cfg.avatarSize + 'px');
-        if (cfg.accent !== C.defaults().accent)
-            e.style.setProperty('--sg-accent', cfg.accent);
+    function skin(e, config = cfg) {
+        e.dataset.theme = config.theme;
+        e.dataset.compact = String(config.compact);
+        e.dataset.blur = String(config.blurEnabled && config.blur > 0);
+        e.style.setProperty('--sg-alpha', config.opacity / 100);
+        e.style.setProperty('--sg-radius', config.radius + 'px');
+        e.style.setProperty('--sg-blur', config.blur + 'px');
+        e.style.setProperty('--sg-avatar', config.avatarSize + 'px');
+        if (config.accent !== C.defaults().accent)
+            e.style.setProperty('--sg-accent', config.accent);
         else
             e.style.removeProperty('--sg-accent');
     }
@@ -722,6 +759,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         releaseAvatars(root);
         root.replaceChildren();
         root.dataset.layout = cfg.layout;
+        if (cfg.layout === 'little-hearts') {
+            renderLegacy(v);
+            return;
+        }
         const top = E('div', 'sg-grow');
         top.append(E('div', 'sg-title', cfg.title));
         const w = C.worldParts(s.scenes.at(-1)?.world);
@@ -731,12 +772,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         root.append(top);
         const present = new Set(s.scenes.flatMap(x => x.people.map(p => p.id)).filter(Boolean));
         let cast = lastBuild.castFor();
-        if (cfg.layout === 'little-hearts') {
-            const leaders = new Set(['legacy-SU', 'legacy-GO', 'legacy-GE', 'legacy-TO']
-                .map(id => cfg.groups.find(group => group.id === id)?.leaderId).filter(Boolean));
-            if (leaders.size) cast = cast.filter(person => leaders.has(person.id));
-        }
-        if (cfg.mode === 'solo' && cfg.layout !== 'little-hearts') {
+        if (cfg.mode === 'solo') {
             const main = cast.find(p => p.role === 'main') || cast.find(p => p.role !== 'player' && p.role !== 'child') || cast[0];
             cast = main ? [main] : [];
         }
@@ -761,12 +797,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 b.dataset.sgTab = key;
                 b.setAttribute('aria-expanded', String(v.tab === b.dataset.sgTab));
                 const here = present.has(p.id);
-                b.append(avatar(p), E('span', 'sg-name', p.name + (here && cfg.layout !== 'little-hearts' ? ' ·' : '')));
-                if (here && cfg.layout === 'little-hearts') {
-                    const indicator = E('span', 'sg-presence');
-                    indicator.setAttribute('aria-label', 'В текущей сцене');
-                    b.append(indicator);
-                }
+                b.append(avatar(p), E('span', 'sg-name', p.name + (here ? ' ·' : '')));
                 if (cfg.modules.stats && !cfg.hideScores && p.role !== 'child' && p.role !== 'player' && cfg.metrics[0] && (p.role === 'main' || p.pin || s.scores.has(p.id + '\u0000' + cfg.metrics[0].id)))
                     b.append(metricBox(s, p, cfg.metrics[0], true));
                 cs.append(b);
@@ -799,8 +830,189 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         renderDetails(v, panel, toggle);
     }
 
-    function renderDetails(v, panel, toggle) {
+    function legacyButton(label, fn, className, iconName) {
+        const button = E('button', className);
+        button.type = 'button';
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.addEventListener('click', fn);
+        if (iconName) {
+            const glyph = E('span', 'lhc-icon');
+            glyph.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (legacyEyeIcons[iconName] || icons[iconName]) + '</svg>';
+            button.append(glyph);
+        }
+        return button;
+    }
+
+    function legacyPersonRow(p, old = false, portrait = false, name = portrait) {
+        const prof = profile(p.id) || { name: p.name, color: cfg.accent };
+        const row = E('div', 'lhc-person');
+        const detail = E('div', 'lhc-detail');
+        detail.style.setProperty('--sg-pcolor', prof.color);
+        if (portrait) row.append(avatar(prof));
+        if (name) detail.append(E('strong', '', p.name));
+        if (cfg.modules.mood) detail.append(E('div', 'lhc-label', p.mood));
+        if (cfg.modules.clothes) detail.append(E('div', '', p.clothes || '—'));
+        if (cfg.modules.pose) detail.append(E('div', 'lhc-label', p.pose || '—'));
+        if (old) detail.append(E('div', 'lhc-label', 'Последнее известное состояние · ' + (p.world || '—')));
+        row.append(detail);
+        return row;
+    }
+
+    function renderLegacyGroup(group, panel, state, selection) {
+        const members = groupMembers(group);
+        const branches = cfg.groups.filter(item => item.parentId === group.id);
+        if (!members.length && !branches.length) {
+            panel.append(E('div', 'lhc-sub', 'В группе пока нет участников.'));
+            return;
+        }
+        if (members.length) {
+            const family = E('div', 'lhc-family');
+            const detail = E('div', 'lhc-member-detail');
+            const showMember = () => {
+                const id = selection.get(group.id);
+                detail.replaceChildren();
+                for (const button of family.children) {
+                    button.setAttribute('aria-expanded', String(button.dataset.member === id));
+                }
+                const member = members.find(person => person.id === id);
+                if (member) renderPersonDetail(member, state, detail, legacyPersonRow);
+            };
+            for (const member of members) {
+                const button = legacyButton(member.name, () => {
+                    selection.set(group.id, selection.get(group.id) === member.id ? '' : member.id);
+                    showMember();
+                });
+                button.dataset.member = member.id;
+                button.append(avatar(member), E('span', 'lhc-name', member.name));
+                family.append(button);
+            }
+            panel.append(family, detail);
+            showMember();
+        }
+        for (const branch of branches) {
+            const body = E('div', 'lhc-branch');
+            const button = legacyButton(branch.title, () => {
+                body.hidden = !body.hidden;
+                button.setAttribute('aria-expanded', String(!body.hidden));
+                if (!body.hidden && !body.childNodes.length) renderLegacyGroup(branch, body, state, selection);
+            }, 'lhc-branch-button', 'cast');
+            body.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            const heading = append(E('div', 'lhc-branch-heading'), button, E('span', 'lhc-sub', branch.title));
+            panel.append(heading, body);
+        }
+    }
+
+    function renderLegacy(v) {
+        const { root, s } = v;
+        const top = E('div', 'lhc-top'), head = E('div'), w = C.worldParts(s.scenes.at(-1)?.world);
+        const time = ['date', 'time', 'weather'].filter(k => cfg.modules[k]).map(k => w[k]).filter(Boolean).join(' · ');
+        head.append(E('div', 'lhc-title', cfg.title), E('div', 'lhc-sub', time));
+        top.append(head);
+        if (cfg.modules.stats) {
+            top.append(legacyButton(cfg.hideScores ? 'Показать баллы' : 'Скрыть баллы',
+                () => change('hideScores', !cfg.hideScores), 'lhc-eye', cfg.hideScores ? 'hide' : 'eye'));
+        }
+        const groups = new Map(cfg.groups.map(group => [group.id, group]));
+        const leaders = new Map(cfg.groups.filter(group => group.leaderId).map(group => [group.leaderId, group]));
+        const routeIds = new Set(['legacy-SU', 'legacy-GO', 'legacy-GE', 'legacy-TO']
+            .map(id => groups.get(id)?.leaderId).filter(Boolean));
+        const cast = lastBuild.castFor().filter(person => !routeIds.size || routeIds.has(person.id)).slice(0, 16);
+        const visibleRoutes = new Set(cast.map(person => person.id));
+        const present = new Set(s.scenes.flatMap(scene => scene.people.map(person => person.id)));
+        const routes = E('div', 'lhc-routes'), panel = E('div', 'lhc-panel');
+        const selection = v.legacySelection ??= new Map();
+        const showPanel = () => {
+            if (v.tab.startsWith('g:') || v.tab.startsWith('p:') || v.tab === 'scene' || v.tab === 'cast') {
+                releaseAvatars(panel);
+                panel.replaceChildren();
+                if (v.tab.startsWith('g:')) {
+                    const group = groups.get(v.tab.slice(2));
+                    if (group) renderLegacyGroup(group, panel, s, selection);
+                } else if (v.tab.startsWith('p:')) {
+                    const person = profile(v.tab.slice(2));
+                    if (person && SGGroups.display(person) !== 'hidden') renderPersonDetail(person, s, panel, legacyPersonRow);
+                } else if (v.tab === 'cast') {
+                    for (const person of lastBuild.known.values()) {
+                        if (SGGroups.display(person) !== 'main') continue;
+                        const control = tab('p:' + person.id, person.name, 'lhc-branch-button', 'scene');
+                        panel.append(append(E('div', 'lhc-top'), E('span', 'lhc-sub', person.name), control));
+                    }
+                } else {
+                    panel.append(E('div', 'lhc-heading', 'Текущая сцена'));
+                    for (const scene of s.scenes) {
+                        if (s.scenes.length > 1) panel.append(E('div', 'lhc-sub', scene.world));
+                        for (const person of scene.people) {
+                            const visibility = SGGroups.display(profile(person.id));
+                            if (visibility !== 'hidden' && visibility !== 'group') {
+                                panel.append(legacyPersonRow(person, false, !visibleRoutes.has(person.id), true));
+                            }
+                        }
+                        for (const extra of scene.extra) panel.append(E('div', 'lhc-sub', extra));
+                    }
+                }
+            } else {
+                renderDetails(v, panel, null, true);
+                if (v.tab === 'more') panel.prepend(tab('cast', 'Основные персонажи', 'lhc-branch-button', 'cast'));
+            }
+        };
+        const tab = (key, title, className, iconName) => {
+            const button = legacyButton(title, () => {
+                v.tab = v.tab === key ? '' : key;
+                selection.clear();
+                for (const control of root.querySelectorAll('[data-sg-tab]')) {
+                    control.setAttribute('aria-expanded', String(control.dataset.sgTab === v.tab));
+                }
+                showPanel();
+            }, className, iconName);
+            button.dataset.sgTab = key;
+            button.setAttribute('aria-expanded', String(v.tab === key));
+            return button;
+        };
+        const metric = cfg.metrics[0];
+        for (const person of cast) {
+            const group = leaders.get(person.id);
+            const button = tab(group ? 'g:' + group.id : 'p:' + person.id, person.name, 'lhc-route');
+            button.append(avatar(person), E('span', 'lhc-name', person.name));
+            if (present.has(person.id)) {
+                const marker = E('span', 'lhc-present');
+                marker.setAttribute('aria-label', 'В текущей сцене');
+                button.append(marker);
+            }
+            if (cfg.modules.stats && !cfg.hideScores && metric && person.role !== 'child' && person.role !== 'player') {
+                const score = s.scores.get(person.id + '\u0000' + metric.id);
+                if (person.role === 'main' || person.pin || score !== undefined) {
+                    const value = score ?? metric.initial;
+                    const text = (metric.style === 'hearts' ? '♡ ' : '') + (value > 0 ? '+' : '') + value;
+                    const label = E('span', 'lhc-score', text);
+                    label.style.setProperty('--sg-pcolor', person.color);
+                    button.append(label);
+                }
+            }
+            routes.append(button);
+        }
+        const bottom = E('div', 'lhc-bottom'), tabs = E('div', 'lhc-tabs');
+        if (cfg.modules.clothes || cfg.modules.pose || cfg.modules.mood) {
+            tabs.append(tab('scene', 'Одежда, позы и эмоции', '', 'scene'));
+        }
+        for (const group of cfg.groups) {
+            if (!group.parentId && (group.shortcut || !group.leaderId || SGGroups.display(profile(group.leaderId)) !== 'main')) {
+                tabs.append(tab('g:' + group.id, group.title, '', 'cast'));
+            }
+        }
+        if (cfg.modules.events) tabs.append(tab('events', 'События', '', 'events'));
+        if (cfg.modules.chat) tabs.append(tab('chat', 'Сообщения', '', 'chat'));
+        tabs.append(tab('more', 'Другие данные', '', 'more'));
+        bottom.append(E('div', 'lhc-place lhc-sub', cfg.modules.place ? w.place : ''), tabs);
+        root.append(top, routes, bottom, panel);
+        showPanel();
+    }
+
+    function renderDetails(v, panel, toggle, legacy = false) {
         const { s } = v;
+        const section = legacy ? title => E('div', 'lhc-heading', title) : heading;
+        const label = legacy ? text => E('div', 'lhc-sub', text) : note;
         releaseAvatars(panel);
         panel.replaceChildren();
         if (v.tab.startsWith('g:')) {
@@ -833,29 +1045,36 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }
         }
         else if (v.tab === 'events' || v.tab === 'chat') {
-            panel.append(heading(v.tab === 'events' ? 'События' : 'Сообщения'));
+            panel.append(section(v.tab === 'events' ? 'События' : 'Сообщения'));
             const list = s.history.filter(x => x.kind === v.tab || (v.tab === 'chat' && x.kind === 'events' && /чат|сообщен|приглаш|звон|LINE|message|chat/i.test(x.text)));
             for (const e of list.slice(-15).reverse())
-                panel.append(E('div', 'sg-box', e.text));
+                panel.append(E('div', legacy ? 'lhc-event' : 'sg-box', e.text));
             if (!list.length)
-                panel.append(note('Нет записей.'));
+                panel.append(label('Нет записей.'));
         }
         else if (v.tab === 'more') {
             for (const k of ['thoughts', 'inventory', 'money', 'health'])
                 if (cfg.modules[k] && s[k].length) {
-                    panel.append(heading(C.modules[k]));
+                    panel.append(section(C.modules[k]));
                     for (const x of s[k])
-                        panel.append(note(x));
+                        panel.append(label(x));
                 }
-            const raw = E('details');
-            raw.append(E('summary', '', 'Исходный инфоблок'));
             const rawText = E('pre', 'sg-raw', s.rawBlocks.join('\n\n'));
-            raw.append(rawText);
-            panel.append(raw);
+            if (legacy) {
+                const button = legacyButton('Исходный инфоблок', () => {
+                    rawText.hidden = !rawText.hidden;
+                    button.setAttribute('aria-expanded', String(!rawText.hidden));
+                }, 'lhc-branch-button', 'eye');
+                rawText.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+                panel.append(button, rawText);
+            } else {
+                panel.append(append(E('details'), E('summary', '', 'Исходный инфоблок'), rawText));
+            }
             if (s.unknown.length) {
-                panel.append(heading('Нераспознанные строки'));
+                panel.append(section('Нераспознанные строки'));
                 for (const x of s.unknown)
-                    panel.append(note(x));
+                    panel.append(label(x));
             }
         }
         else if (v.tab.startsWith('p:')) {
@@ -902,7 +1121,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (!panel.children.length) panel.append(note('В группе пока нет участников.'));
     }
 
-    function renderPersonDetail(person, state, panel) {
+    function renderPersonDetail(person, state, panel, renderRow = personRow) {
         if (cfg.modules.stats && !cfg.hideScores && person.role !== 'child' && person.role !== 'player') {
             for (const metric of cfg.metrics) {
                 panel.append(metricBox(state, person, metric));
@@ -910,27 +1129,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }
         }
         const present = state.scenes.flatMap(scene => scene.people).filter(item => item.id === person.id);
-        if (present.length) present.forEach(item => panel.append(personRow(item)));
-        else if (state.last.has(person.id)) panel.append(personRow(state.last.get(person.id), true));
+        if (present.length) present.forEach(item => panel.append(renderRow(item)));
+        else if (state.last.has(person.id)) panel.append(renderRow(state.last.get(person.id), true));
         else panel.append(note('Пока нет данных.'));
     }
 
     function groupSettings(panel) {
         const draft = settings.groupEdit;
-        if (!draft) {
-            panel.append(B('Создать группу', () => {
-                settings.groupEdit = { id: '', title: '', parentId: '', leaderId: '', order: cfg.groups.length, shortcut: false };
-                drawSettings();
-            }));
-            for (const group of cfg.groups) {
-                const description = group.parentId ? ' · ' + (cfg.groups.find(item => item.id === group.parentId)?.title || '') : '';
-                panel.append(row(E('span', 'sg-grow', group.title + description), B('Редактировать', () => {
-                    settings.groupEdit = { ...group };
-                    drawSettings();
-                })));
-            }
-            return;
-        }
         const parentOptions = [['', 'На верхнем уровне'], ...cfg.groups.filter(group => group.id !== draft.id).map(group => [group.id, group.title])];
         const occupied = new Set(cfg.groups.filter(group => group.id !== draft.id).map(group => group.leaderId));
         const leaders = [['', 'Без главного персонажа'], ...cfg.profiles.filter(person => !occupied.has(person.id)).map(person => [person.id, person.name])];
@@ -1028,14 +1233,28 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return batch;
     }
 
+    function updateWandTone() {
+        const menu = wandItem?.parentElement;
+        if (!menu) return;
+        const channels = value => /^rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)$/i.exec(value.trim());
+        const isLight = ([, r, g, b]) => .2126 * r + .7152 * g + .0722 * b >= 145;
+        const computed = host.getComputedStyle(menu);
+        const background = channels(computed.backgroundColor);
+        const text = channels(computed.getPropertyValue('--SmartThemeBodyColor'));
+        const light = background && Number(background[4] ?? 1) >= .4 ? isLight(background)
+            : text ? !isLight(text) : null;
+        if (light === null) delete wandItem.dataset.sgTone;
+        else wandItem.dataset.sgTone = light ? 'light' : 'dark';
+    }
+
     function mountWandItem() {
         const menu = doc.getElementById('extensionsMenu');
         if (!menu || menu.contains(wandItem)) return;
         if (!wandItem) {
-            wandItem = E('button', 'list-group-item flex-container flexGap5 sg-wand-item');
+            wandItem = E('button', 'sg-wand-item');
             wandItem.type = 'button';
             wandItem.id = 'story-glass-wand-item';
-            const symbol = E('span', 'fa-solid fa-layer-group extensionsMenuExtensionButton');
+            const symbol = E('span', 'sg-wand-symbol', '✦');
             symbol.setAttribute('aria-hidden', 'true');
             wandItem.append(symbol, E('span', '', 'Story Glass'));
             wandItem.addEventListener('click', async () => {
@@ -1047,6 +1266,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             });
         }
         menu.append(wandItem);
+        updateWandTone();
+        if (!wandThemeObserver) {
+            wandThemeObserver = new host.MutationObserver(updateWandTone);
+            wandThemeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
     }
 
     function observeChat(records) {
@@ -1218,7 +1442,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return l;
     }
 
-    function range(label, key, min, max) {
+    function range(label, key, min, max, preview) {
         const l = E('label', '', label + ' · ' + cfg[key]), i = E('input');
         i.type = 'range';
         i.min = min;
@@ -1227,6 +1451,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         i.style.width = '100%';
         i.addEventListener('input', () => {
             l.firstChild.nodeValue = label + ' · ' + i.value;
+            preview?.(key, Number(i.value));
         });
         i.addEventListener('change', () => change(key, Number(i.value)));
         l.append(i);
@@ -1259,98 +1484,210 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             closeSettings();
             return;
         }
-        const overlay = E('div', 'sg-overlay'), dialog = E('div', 'sg-dialog');
+        const overlay = E('div', 'sg-overlay'), dialog = E('div', 'sg-dialog sg-ui-sheet');
         dialog.setAttribute('role', 'dialog');
         dialog.setAttribute('aria-modal', 'true');
-        dialog.setAttribute('aria-label', 'Story Glass settings');
+        dialog.setAttribute('aria-label', 'Настройки Story Glass');
         overlay.append(dialog);
         doc.body.append(overlay);
         overlay.addEventListener('click', e => {
             if (e.target === overlay && !dialog.inert)
                 closeSettings();
         });
-        settings = { overlay, dialog, info: note(''), edit: null };
+        settings = { overlay, dialog, info: note(''), opened: new Set() };
         drawSettings();
-        dialog.querySelector('button')?.focus();
+        dialog.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true });
+    }
+
+    function disclosure(label, iconName, build, key = label) {
+        const details = E('details', 'sg-ui-disclosure');
+        const summary = E('summary');
+        summary.append(settingsIcon(iconName), E('span', 'sg-grow', label), settingsIcon('next'));
+        const body = E('div', 'sg-ui-disclosure-body');
+        details.append(summary, body);
+        const opened = settings.opened;
+        const fill = () => {
+            if (details.open && !body.hasChildNodes()) build(body);
+        };
+        details.open = opened.has(key);
+        fill();
+        details.addEventListener('toggle', () => {
+            if (!details.isConnected) return;
+            if (details.open) opened.add(key);
+            else opened.delete(key);
+            fill();
+        });
+        return details;
+    }
+
+    function settingHint(text) {
+        const help = E('details', 'sg-ui-hint'), summary = E('summary');
+        summary.title = text;
+        summary.setAttribute('aria-label', 'Подсказка');
+        summary.append(settingsIcon('thoughts'));
+        help.append(summary, note(text));
+        return help;
+    }
+
+    function finishPeopleEditor() {
+        Object.assign(settings, { edit: null, groupEdit: null, libraryEdit: null, avatarEdit: null, memberPicker: null, pendingGroup: null });
+        drawSettings();
     }
 
     function drawSettings() {
-        if (!settings)
-            return;
+        if (!settings) return;
         const { dialog } = settings;
+        const scroll = dialog.querySelector('.sg-ui-content')?.scrollTop || 0;
+        const restore = dialog.contains(doc.activeElement) ? doc.activeElement.getAttribute('aria-label') : '';
         skin(dialog);
         releaseAvatars(dialog);
         dialog.replaceChildren();
-        const top = E('div', 'sg-grow');
-        top.append(E('div', 'sg-title', 'Story Glass · v0.5.0'), note('Настройки профиля · ' + (cfg.scope === 'card' ? 'карточка' : 'чат')));
-        dialog.append(row(top, B('×', closeSettings, 'Закрыть')));
-        const nav = E('div', 'sg-row sg-nav');
-        for (const [k, t] of [['main', 'Вид'], ['people', 'Персонажи'], ['library', 'Библиотека'], ['groups', 'Группы'], ['modules', 'Модули'], ['metrics', 'Шкалы'], ['prompt', 'Промпт'], ['context', 'Контекст'], ['data', 'Профиль'], ['manager', 'Данные'], ['diagnostics', 'Диагностика']]) {
-            const b = B(t, () => {
-                settingsTab = k;
-                settings.edit = null;
-                settings.groupEdit = null;
-                settings.libraryEdit = null;
-                settings.avatarEdit = null;
-                settings.playerEdit = null;
-                drawSettings();
+        settings.report = null;
+        const top = E('header', 'sg-ui-header');
+        top.append(E('div', 'sg-ui-title', 'Story Glass'), E('span', 'sg-ui-scope', cfg.scope === 'card' ? 'Карточка' : 'Чат'),
+            settingsButton('close', 'Закрыть', closeSettings));
+        dialog.append(top);
+        const body = E('div', 'sg-ui-content');
+        body.id = 'sg-settings-content';
+        body.setAttribute('role', 'tabpanel');
+        body.setAttribute('aria-labelledby', 'sg-settings-tab-' + settingsTab);
+        const nav = E('nav', 'sg-ui-nav');
+        nav.setAttribute('role', 'tablist');
+        nav.setAttribute('aria-label', 'Настройки Story Glass');
+        const tabs = [['people', 'Персонажи', 'cast'], ['look', 'Оформление', 'look'], ['settings', 'Настройки', 'settings']];
+        const activate = key => {
+            settingsTab = key;
+            settings.peopleView = '';
+            dialog.querySelector('.sg-ui-content').scrollTop = 0;
+            finishPeopleEditor();
+        };
+        for (const [index, [key, label, glyph]] of tabs.entries()) {
+            const button = settingsButton(glyph, label, () => activate(key), true);
+            button.id = 'sg-settings-tab-' + key;
+            button.setAttribute('role', 'tab');
+            button.setAttribute('aria-controls', body.id);
+            button.setAttribute('aria-selected', String(settingsTab === key));
+            button.tabIndex = settingsTab === key ? 0 : -1;
+            button.addEventListener('keydown', event => {
+                const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                activate(tabs[next][0]);
+                dialog.querySelector('[aria-selected=true]')?.focus();
             });
-            if (settingsTab === k)
-                b.classList.add('sg-active');
-            nav.append(b);
+            nav.append(button);
         }
-        dialog.append(nav);
-        const body = E('div');
-        dialog.append(body);
-        if (settingsTab === 'main')
-            mainSettings(body);
-        if (settingsTab === 'people')
-            peopleSettings(body);
-        if (settingsTab === 'groups') groupSettings(body);
-        if (settingsTab === 'library') librarySettings(body);
-        if (settingsTab === 'modules')
-            moduleSettings(body);
-        if (settingsTab === 'metrics')
-            metricsSettings(body);
-        if (settingsTab === 'prompt')
-            promptSettings(body);
-        if (settingsTab === 'context')
-            contextSettings(body);
-        if (settingsTab === 'data')
-            dataSettings(body);
-        if (settingsTab === 'manager') dataManager(body);
-        if (settingsTab === 'diagnostics')
-            diagnosticSettings(body);
-        settings.info = note(status);
-        dialog.append(E('div', 'sg-divider'), settings.info);
+        settings.info = E('div', 'sg-ui-status', status);
+        settings.info.setAttribute('role', 'status');
+        dialog.append(body, settings.info, nav);
+        if (settingsTab === 'people') peopleSettings(body);
+        else if (settingsTab === 'look') appearanceSettings(body);
+        else controlSettings(body);
+        body.scrollTop = scroll;
+        if (restore && !dialog.inert) {
+            const control = [...dialog.querySelectorAll('button, input, select, textarea')].find(node => node.getAttribute('aria-label') === restore);
+            control?.focus({ preventScroll: true });
+        }
     }
 
-    function mainSettings(b) {
-        append(b, check('Включить панель для этого профиля', cfg.enabled, v => change('enabled', v)), field('Название', cfg.title, v => change('title', v)), select('Тема', cfg.theme, Object.entries(themeNames), v => change('theme', v, true)), select('Режим', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], v => change('mode', v)), field('Акцент', cfg.accent, v => change('accent', v), 'color'), B('Акцент темы', () => change('accent', C.defaults().accent, true)), range('Размер аватарок', 'avatarSize', 30, 72), range('Непрозрачность', 'opacity', 35, 100), check('Размытие фона', cfg.blurEnabled, v => change('blurEnabled', v, true)), cfg.blurEnabled ? range('Сила размытия', 'blur', 0, 30) : null, range('Скругление', 'radius', 0, 28), check('Компактный режим', cfg.compact, v => change('compact', v)), check('Скрыть цифры отношений', cfg.hideScores, v => change('hideScores', v)), check('Скрывать исходный тег на экране, если он виден как отдельный элемент', cfg.hideRaw, v => change('hideRaw', v)));
-        b.append(select('Макет профиля', cfg.layout, [['standard', 'Универсальный'], ['little-hearts', 'Little Hearts Club Legacy']], layout => {
-            if (layout === cfg.layout) return;
-            if (layout === 'standard') return change('layout', layout, true);
-            if (cfg.groups.length && !host.confirm('Применить группы Little Hearts Club вместо текущих групп?')) return drawSettings();
-            cfg = C.validate({ ...cfg, ...SGGroups.legacy(cfg.profiles, C.norm), layout, compact: true });
-            save();
-            drawSettings();
-        }));
-        const depth = field('Глубина отрисовки, постов', cfg.renderDepth, v => change('renderDepth', v, true), 'number');
-        depth.lastElementChild.min = '0';
-        depth.lastElementChild.max = '100';
-        b.append(depth, note('Последние посты без системных сообщений. 0 — все загруженные посты. История показателей и событий учитывается целиком.'));
-    }
-
-    function moduleSettings(b) {
-        b.append(note('Переключатели меняют интерфейс и текст конструктора. Чтобы модель перестала писать выключенные поля, обновите её инструкцию во вкладке «Промпт».'));
-        for (const [k, t] of Object.entries(C.modules))
-            b.append(check(t, cfg.modules[k], v => {
-                cfg.modules[k] = v;
+    function appearanceSettings(body) {
+        const themes = E('div', 'sg-ui-themes');
+        for (const [key, label] of Object.entries(themeNames)) {
+            const tile = E('button', 'sg-ui-theme');
+            tile.type = 'button';
+            tile.dataset.theme = key;
+            tile.setAttribute('aria-pressed', String(key === cfg.theme));
+            const sample = E('span', 'sg-ui-swatch');
+            sample.append(E('i'), E('i'), E('i'));
+            tile.append(sample, E('span', '', label));
+            tile.addEventListener('click', () => change('theme', key, true));
+            themes.append(tile);
+        }
+        const preview = E('div', 'sg-root sg-ui-preview');
+        preview.setAttribute('aria-label', 'Предпросмотр оформления');
+        preview.dataset.layout = cfg.layout;
+        const title = E('div', cfg.layout === 'little-hearts' ? 'lhc-title' : 'sg-title', cfg.title);
+        const avatars = E('div', 'sg-ui-preview-portraits');
+        const people = lastBuild.castFor?.().slice(0, 4) || [];
+        for (const person of people) {
+            avatars.append(append(E('div', 'sg-ui-preview-person'), avatar(person), E('span', 'lhc-name', person.name)));
+        }
+        if (!people.length) {
+            for (const key of ['main', 'scene', 'stats']) {
+                avatars.append(append(E('div', 'sg-ui-preview-person'), append(E('span', 'sg-avatar'), settingsIcon(key))));
+            }
+        }
+        const scores = [...avatars.children].map(portrait => {
+            const score = E('span', 'lhc-score', '♡ +7');
+            portrait.append(score);
+            return score;
+        });
+        preview.append(title, avatars, append(E('div', 'sg-ui-preview-footer'), settingsIcon('scene'), settingsIcon('events'), settingsIcon('chat')));
+        const update = (key, value) => {
+            const visual = key ? { ...cfg, [key]: value } : cfg;
+            title.textContent = visual.title;
+            skin(preview, visual);
+            for (const score of scores) score.hidden = visual.hideScores || !visual.modules.stats;
+        };
+        update();
+        const sliders = E('div', 'sg-ui-sliders');
+        sliders.append(range('Размер аватарок', 'avatarSize', 30, 72, update), range('Непрозрачность', 'opacity', 35, 100, update),
+            range('Скругление', 'radius', 0, 28, update));
+        if (cfg.blurEnabled) sliders.append(range('Сила размытия', 'blur', 0, 30, update));
+        body.append(themes, append(E('div', 'sg-ui-preview-stage'), preview), sliders,
+            field('Название', cfg.title, value => { change('title', value); update(); }),
+            select('Макет профиля', cfg.layout, [['standard', 'Универсальный'], ['little-hearts', 'Little Hearts Club Legacy']], layout => {
+                if (layout === cfg.layout) return;
+                if (layout === 'standard') return change('layout', layout, true);
+                if (cfg.groups.length && !host.confirm('Применить группы Little Hearts Club вместо текущих групп?')) return drawSettings();
+                cfg = C.validate({ ...cfg, ...SGGroups.legacy(cfg.profiles, C.norm), layout, compact: true });
                 save();
-            }));
+                drawSettings();
+            }),
+            append(E('div', 'sg-ui-color-row'), field('Акцент', cfg.accent, value => { change('accent', value); update(); }, 'color'),
+                B('Акцент темы', () => change('accent', C.defaults().accent, true))),
+            check('Размытие фона', cfg.blurEnabled, value => change('blurEnabled', value, true)),
+            check('Компактный режим', cfg.compact, value => { change('compact', value); update(); }),
+            check('Скрыть цифры отношений', cfg.hideScores, value => { change('hideScores', value); update(); }));
     }
 
-    function chooseBinding(panel, value, action, { inherited = false, player = false } = {}) {
+    function controlSettings(body) {
+        body.append(
+            check('Включить панель для этого профиля', cfg.enabled, value => change('enabled', value)),
+            select('Режим', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], value => change('mode', value)),
+            disclosure('Модули', 'settings', moduleSettings),
+            disclosure('Показатели', 'stats', metricsSettings),
+            disclosure('Производительность', 'graph', panel => {
+                const depth = field('Глубина отрисовки, постов', cfg.renderDepth, value => change('renderDepth', value), 'number');
+                depth.lastElementChild.min = '0';
+                depth.lastElementChild.max = '100';
+                panel.append(append(E('div', 'sg-ui-hint-row'), depth, settingHint('0 показывает все загруженные посты. История показателей и событий учитывается целиком.')),
+                    check('Скрывать исходный инфоблок на экране', cfg.hideRaw, value => change('hideRaw', value)));
+                contextSettings(panel);
+                panel.append(disclosure('Диагностика', 'graph', diagnosticSettings));
+            }),
+            disclosure('Промпт', 'prompt', promptSettings),
+            disclosure('Хранилище', 'storage', dataManager),
+            disclosure('Импорт и экспорт', 'transfer', dataSettings),
+        );
+    }
+
+    function moduleSettings(body) {
+        const grid = E('div', 'sg-ui-module-grid');
+        for (const [key, label] of Object.entries(C.modules)) {
+            const button = settingsButton(key === 'date' ? 'events' : key === 'clothes' ? 'scene' : key, label, () => {
+                cfg.modules[key] = !cfg.modules[key];
+                button.setAttribute('aria-pressed', String(cfg.modules[key]));
+                save();
+            }, true);
+            button.setAttribute('aria-pressed', String(cfg.modules[key]));
+            grid.append(button);
+        }
+        body.append(grid, settingHint('Переключатели меняют панель и конструктор промпта. Чтобы изменить вывод модели, обновите её инструкцию в разделе «Промпт».'));
+    }
+
+
+    function chooseBinding(panel, value, action, { inherited = false, player = false, preview } = {}) {
         const catalog = nativeCatalog;
         const available = player
             ? Object.entries(SGLibrary.kinds).filter(([kind]) => ['auto', 'persona-active', 'persona-fixed', 'none'].includes(kind))
@@ -1371,6 +1708,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (value.id && !choices.some(([id]) => id === value.id)) choices.push([value.id, value.id + ' · недоступно']);
         panel.append(select('Изображение', value.id, [['', 'Выбрать изображение'], ...choices], id => {
             action(SGLibrary.binding({ kind: value.kind, id }));
+            preview?.();
         }));
     }
 
@@ -1418,12 +1756,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             await writeValues([[globalLibraryKey, updated]], true);
             if (!session.active()) return;
             settings.libraryEdit = null;
+            if (settings.edit?.libraryId) settings.edit = SGLibrary.hydrate(settings.edit, libraryEntries(updated));
             return { next: C.validate(hydrateProfile(cfg, updated)), key: session.key };
         });
     }
 
     function avatarException(panel, edit) {
-        panel.append(heading('Аватарка только в этом чате'), note(edit.person.name));
+        panel.append(append(E('div', 'sg-ui-editor-photo'), avatar(edit.person), note(edit.person.name)));
         chooseBinding(panel, edit.value?.binding, binding => {
             edit.value = binding ? { binding, file: edit.value?.file ?? null } : null;
         }, { inherited: true });
@@ -1475,12 +1814,18 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const source = library();
         const draft = settings.libraryEdit;
         if (draft) {
+            const photo = append(E('div', 'sg-ui-editor-photo'), avatar(draft));
+            const name = field('Имя в библиотеке', draft.name, value => draft.name = value);
+            name.lastElementChild.addEventListener('input', event => draft.name = event.target.value);
             panel.append(
-                field('Имя в библиотеке', draft.name, value => draft.name = value),
-                field('Псевдонимы в библиотеке', draft.aliases.join(', '), value => draft.aliases = value.split(',')),
-                field('Цвет в библиотеке', draft.color, value => draft.color = value, 'color'),
+                photo,
+                append(E('div', 'sg-ui-color-row'), name, field('Цвет в библиотеке', draft.color, value => {
+                    draft.color = value;
+                    photo.firstChild.style.setProperty('--sg-pcolor', value);
+                }, 'color')),
             );
-            chooseBinding(panel, draft.avatarBinding, value => draft.avatarBinding = value);
+            chooseBinding(panel, draft.avatarBinding, value => draft.avatarBinding = value,
+                { preview: () => { releaseAvatars(photo); photo.replaceChildren(avatar(draft)); } });
             if (draft.avatarBinding.kind === 'custom' || draft.avatarBinding.kind === 'auto') {
                 panel.append(uploadAvatarControl(file => draft.avatarFile = file));
                 if (draft.avatarFile) panel.append(B('Убрать собственную аватарку', () => {
@@ -1488,6 +1833,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     drawSettings();
                 }));
             }
+            panel.append(disclosure('Дополнительно', 'settings', advanced => {
+                advanced.append(field('Псевдонимы в библиотеке', draft.aliases.join(', '), value => draft.aliases = value.split(',')));
+            }, 'library-advanced'));
             panel.append(row(B('Сохранить в библиотеке', () => {
                 if (!draft.name.trim()) return showStatus('Укажите имя персонажа.');
                 if (invalidSelection(draft.avatarBinding, draft.avatarFile)) return;
@@ -1505,7 +1853,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
         if (cfg.profiles.some(person => !person.libraryId)) {
             panel.append(B('Добавить текущий состав в библиотеку', () => {
-                if (cfg.profiles.some(person => person.avatar)) return showStatus('Сначала перенесите старые аватарки во вкладке «Профиль».');
+                if (cfg.profiles.some(person => person.avatar)) return showStatus('Сначала перенесите старые аватарки через «Настройки → Импорт и экспорт».');
                 updateStoredProfile(async session => {
                     const staged = await stageLibrary(cfg);
                     if (!session.active()) return;
@@ -1521,23 +1869,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             };
             drawSettings();
         }));
+        const strip = E('div', 'sg-ui-library');
         for (const person of source.characters) {
-            panel.append(row(avatar(person), E('span', 'sg-grow', person.name), B('Изменить', () => {
+            strip.append(portraitButton(person, () => {
                 settings.libraryEdit = structuredClone(person);
                 drawSettings();
-            })));
+            }));
         }
-        playerPreferences(panel, source);
-    }
-
-    function addLibraryCharacter(id) {
-        const person = libraryEntries().get(id);
-        if (!person || cfg.profiles.some(item => item.libraryId === id)) return;
-        const placed = SGLibrary.hydrate({
-            id, libraryId: id, role: 'npc', display: 'scene', order: cfg.profiles.length,
-        }, new Map([[id, person]]));
-        settings.edit = placed;
-        drawSettings();
+        panel.append(strip, disclosure('Персона игрока', 'cast', body => playerPreferences(body, source)));
     }
 
     function portableProfile() {
@@ -1558,115 +1897,281 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
 
-    function editProfile(p) {
-        settings.edit = { ...p, aliases: [...(p.aliases || [])] };
+    function portraitButton(person, action) {
+        const button = E('button', 'sg-ui-portrait');
+        button.type = 'button';
+        button.title = person.name;
+        button.setAttribute('aria-label', person.name);
+        button.addEventListener('click', action);
+        const image = avatar(person);
+        if (image.tagName === 'IMG') image.alt = '';
+        button.append(image, E('span', '', person.name));
+        return button;
+    }
+
+    function openMemberPicker(group = null, leader = null) {
+        settings.memberPicker = { group, leader };
         drawSettings();
     }
 
-    function peopleSettings(b) {
-        b.append(check('Автоматически находить персонажей в инфоблоках', cfg.autoDetect, v => change('autoDetect', v)), note('Имена берутся из истории. Псевдонимы объединяют разные написания. Аватарки сохраняются в папке изображений SillyTavern.'));
-        if (settings.avatarEdit) return avatarException(b, settings.avatarEdit);
-        if (settings.edit) {
-            const p = settings.edit, box = E('div', 'sg-box'), name = E('input'), aliases = E('input');
-            name.value = p.name || '';
-            name.readOnly = aliases.readOnly = Boolean(p.libraryId);
-            aliases.value = (p.aliases || []).join(', ');
-            name.placeholder = 'Имя';
-            aliases.placeholder = 'Другие имена через запятую';
-            name.addEventListener('input', () => p.name = name.value);
-            aliases.addEventListener('input', () => p.aliases = aliases.value.split(',').map(x => x.trim()).filter(Boolean));
-            const photo = row(avatar(p));
-            if (!p.libraryId) {
-                chooseBinding(box, p.avatarBinding ?? SGLibrary.binding(), binding => p.avatarBinding = binding);
-                if (['auto','custom'].includes(p.avatarBinding?.kind ?? 'auto')) {
-                    photo.append(uploadAvatarControl(file => { p.avatarFile = file; p.avatar = ''; }));
-                }
-            } else {
-                photo.append(note('Имя, цвет и аватарку можно изменить во вкладке «Библиотека».'));
+    function memberPicker(body, { group, leader }) {
+        const use = draft => {
+            if (group) {
+                Object.assign(draft, { display: 'group', pin: false, groupId: group.id,
+                    order: Math.max(-1, ...groupMembers(group).map(person => person.order)) + 1 });
+                if (!cfg.groups.some(item => item.id === group.id)) settings.pendingGroup = { group, leader };
             }
-            append(box, heading('Редактирование персонажа'), photo, !p.libraryId ? B('Убрать аватарку', () => {
+            settings.memberPicker = null;
+            editProfile(draft);
+        };
+        const fresh = (name = '', avatarBinding = SGLibrary.binding()) => ({ name, aliases: [], role: 'npc', color: cfg.accent, avatarBinding });
+        const current = library().characters.filter(person => !cfg.profiles.some(item => item.libraryId === person.id));
+        const picker = (label, entries, action) => select(label, '', [['', 'Выбрать'], ...entries], id => { if (id) action(id); });
+        body.append(settingsButton('plus', 'Новый персонаж', () => use(fresh()), true));
+        if (group) {
+            const move = SGGroups.sorted([...lastBuild.known.values()]).filter(person => person.id !== group.leaderId && person.groupId !== group.id);
+            if (move.length) body.append(picker('Из текущего состава', move.map(person => [person.id, person.name]), id => use({ ...lastBuild.known.get(id) })));
+        }
+        if (current.length) body.append(picker('Добавить из глобальной библиотеки', current.map(person => [person.id, person.name + ' · ' + person.id.slice(-6)]), id => {
+            const person = current.find(item => item.id === id);
+            use(SGLibrary.hydrate({ id, libraryId: id, role: 'npc', display: 'scene', order: cfg.profiles.length }, new Map([[id, person]])));
+        }));
+        for (const [items, label, kind] of [[nativeCatalog.personas, 'Персоны SillyTavern', 'persona-fixed'], [nativeCatalog.cards, 'Карточки SillyTavern', 'card']]) {
+            if (!items.length) continue;
+            body.append(picker(label, items.map(item => [item.id, item.name]), id => {
+                const item = items.find(entry => entry.id === id);
+                use(fresh(item.name, SGLibrary.binding({ kind, id })));
+            }));
+        }
+    }
+
+    function editProfile(person) {
+        settings.edit = { ...person, aliases: [...(person.aliases || [])] };
+        drawSettings();
+    }
+
+    function peopleHeader(body, title) {
+        const bar = E('div', 'sg-ui-editor-header');
+        bar.append(settingsButton('back', 'Назад', () => {
+            if (settings.avatarEdit) settings.avatarEdit = null;
+            else if (settings.libraryEdit) settings.libraryEdit = null;
+            else if (settings.peopleView) settings.peopleView = '';
+            else return finishPeopleEditor();
+            drawSettings();
+        }), E('div', '', title));
+        body.append(bar);
+    }
+
+    function personEditor(body, p) {
+        peopleHeader(body, p.name || 'Новый персонаж');
+        const linked = libraryEntries().get(p.libraryId);
+        const editor = E('div', 'sg-ui-editor');
+        const image = avatar(p);
+        const photo = append(E('div', 'sg-ui-editor-photo'), image);
+        editor.append(photo);
+        if (linked) {
+            photo.append(settingsButton('library', 'Изменить в библиотеке', () => {
+                settings.libraryEdit = structuredClone(linked);
+                drawSettings();
+            }, true), E('span', 'sg-note', SGLibrary.kinds[p.avatarBinding?.kind || 'auto']));
+        } else {
+            chooseBinding(editor, p.avatarBinding ?? SGLibrary.binding(), binding => p.avatarBinding = binding,
+                { preview: () => { releaseAvatars(photo); photo.replaceChildren(avatar(p)); } });
+            if (['auto', 'custom'].includes(p.avatarBinding?.kind ?? 'auto')) {
+                editor.append(uploadAvatarControl(file => { p.avatarFile = file; p.avatar = ''; }));
+            }
+            if (p.avatar || p.avatarFile) editor.append(B('Убрать аватарку', () => {
                 p.avatar = '';
                 p.avatarFile = null;
                 drawSettings();
-            }) : null, E('label', '', 'Имя'), name, E('label', '', 'Псевдонимы и короткие ID'), aliases, select('Роль', p.role, Object.entries(roleNames), v => p.role = v), !p.libraryId ? field('Цвет', p.color || cfg.accent, v => p.color = v, 'color') : null, select('Отображение персонажа', SGGroups.display(p), Object.entries(SGGroups.displays), value => {
+            }));
+        }
+        const name = field('Имя', p.name || '', value => p.name = value);
+        name.lastElementChild.readOnly = Boolean(linked);
+        name.lastElementChild.addEventListener('input', event => p.name = event.target.value);
+        const color = field('Цвет', p.color || cfg.accent, value => {
+            p.color = value;
+            photo.firstChild.style.setProperty('--sg-pcolor', value);
+        }, 'color');
+        color.lastElementChild.disabled = Boolean(linked);
+        editor.append(append(E('div', 'sg-ui-color-row'), name, color));
+        const modes = E('div', 'sg-ui-mode-grid'), groupArea = E('div');
+        modes.setAttribute('role', 'group');
+        modes.setAttribute('aria-label', 'Отображение персонажа');
+        const groups = [...cfg.groups, ...(settings.pendingGroup ? [settings.pendingGroup.group] : [])];
+        const groupSelect = (label, empty) => select(label, p.groupId || '', [['', empty],
+            ...groups.map(group => [group.id, group.title])], value => {
+                p.groupId = value;
+                for (const control of editor.querySelectorAll('select[aria-label="Группа персонажа"]')) control.value = value;
+            });
+        const showGroup = () => {
+            groupArea.replaceChildren();
+            if (SGGroups.display(p) === 'group') groupArea.append(groupSelect('Группа персонажа', 'Выбрать группу'));
+            const extra = editor.querySelector('.sg-ui-other-group');
+            if (extra) extra.hidden = SGGroups.display(p) === 'group';
+        };
+        for (const [value, glyph] of [['main', 'main'], ['group', 'cast'], ['scene', 'scene'], ['hidden', 'hidden']]) {
+            const mode = settingsButton(glyph, SGGroups.displays[value], () => {
                 p.display = value;
                 p.pin = value === 'main';
-            }), select('Группа персонажа', p.groupId || '', [['', 'Без группы'], ...cfg.groups.map(group => [group.id, group.title])], value => p.groupId = value),
-            field('Порядок персонажа', p.order ?? 0, value => p.order = SGGroups.order(value), 'number'), row(B('Сохранить', () => {
-                if (p.display === 'group' && !p.groupId) {
-                    showStatus('Выберите группу для персонажа.');
-                    return;
-                }
-                if (!p.libraryId && invalidSelection(p.avatarBinding ?? SGLibrary.binding(), p.avatarFile)) return;
-                if (!p.name.trim()) {
-                    status = 'Укажите имя.';
-                    drawSettings();
-                    return;
-                }
-                const id = p.id || SGLibrary.newId();
-                const old = cfg.profiles.find(x => x.id === id);
-                if (old && C.norm(old.name) !== C.norm(p.name))
-                    p.aliases.push(old.name);
-                const changed = C.validate({
-                    ...cfg,
-                    profiles: [...cfg.profiles.filter(person => person.id !== id), { ...p, id }],
-                    ignored: cfg.ignored.filter(name => name !== C.norm(p.name)),
-                });
-                if (changed.profiles.some(person => person.avatar)) {
-                    cfg = changed;
-                    settings.edit = null;
-                    save();
-                    refreshPeople = true;
-                    return;
-                }
-                updateStoredProfile(async session => {
-                    const staged = await stageLibrary(changed);
-                    if (!session.active()) return;
-                    await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library]], true);
-                    if (!session.active()) return;
-                    settings.edit = null;
-                    return { next: staged.profile, key: session.key };
-                });
-            }), B('Отмена', () => {
-                settings.edit = null;
-                drawSettings();
-            })));
-            b.append(box);
-            return;
+                for (const button of modes.children) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
+                showGroup();
+            }, true);
+            mode.dataset.mode = value;
+            mode.setAttribute('aria-pressed', String(SGGroups.display(p) === value));
+            modes.append(mode);
         }
-        const available = library().characters.filter(person => !cfg.profiles.some(item => item.libraryId === person.id));
-        if (available.length) b.append(select('Добавить из глобальной библиотеки', '',
-            [['', 'Выбрать персонажа'], ...available.map(person => [person.id, person.name + ' · ' + person.id.slice(-6)])],
-            id => { if (id) addLibraryCharacter(id); }));
-        b.append(B('+ Добавить персонажа', () => editProfile({ name: '', aliases: [], role: 'npc', color: cfg.accent, avatar: '', pin: false })));
-        for (const p of lastBuild.known.values()) {
-            const box = E('div', 'sg-box'), name = E('div', 'sg-grow');
-            name.append(E('strong', '', p.name), note(roleNames[p.role] + (p.auto ? ' · обнаружен автоматически' : ' · сохранён') + (' · ' + SGGroups.displays[SGGroups.display(p)])));
-            box.append(row(avatar(p), name, B('Изменить', () => editProfile(p)), B('Аватарка в этом чате', () => {
-                if (!cfg.profiles.some(person => person.id === p.id)) return editProfile(p);
+        showGroup();
+        editor.append(modes, groupArea, disclosure('Дополнительно', 'settings', advanced => {
+            const aliases = field('Псевдонимы и короткие ID', p.aliases.join(', '), value => p.aliases = value.split(',').map(item => item.trim()).filter(Boolean));
+            aliases.lastElementChild.readOnly = Boolean(linked);
+            const otherGroup = groupSelect('Группа персонажа', 'Без группы');
+            otherGroup.classList.add('sg-ui-other-group');
+            otherGroup.hidden = SGGroups.display(p) === 'group';
+            advanced.append(aliases, select('Роль', p.role, Object.entries(roleNames), value => p.role = value), otherGroup,
+                field('Порядок персонажа', p.order ?? 0, value => p.order = SGGroups.order(value), 'number'));
+            if (cfg.profiles.some(person => person.id === p.id)) advanced.append(B('Аватарка в этом чате', () => {
                 const id = SGLibrary.overrideKey(p);
                 settings.avatarEdit = { person: p, id, value: structuredClone(appearance.people[id] ?? null) };
                 drawSettings();
-            }), B('×', () => {
-                if (!host.confirm('Убрать профиль «' + p.name + '»? История сообщений останется.'))
-                    return;
-                cfg.profiles = cfg.profiles.filter(x => x.id !== p.id);
+            }));
+            if (p.id) advanced.append(B('Убрать профиль', () => {
+                if (!host.confirm('Убрать профиль «' + p.name + '»?')) return;
+                cfg.profiles = cfg.profiles.filter(item => item.id !== p.id);
                 cfg.ignored.push(...[p.name, ...p.aliases].map(C.norm));
                 save();
                 refreshPeople = true;
-            }, 'Убрать профиль')));
-            b.append(box);
+                finishPeopleEditor();
+            }));
+        }, 'person-advanced'));
+        body.append(editor, append(E('div', 'sg-ui-editor-actions'), B('Сохранить', () => savePersonDraft(p)), B('Отмена', finishPeopleEditor)));
+    }
+
+    function savePersonDraft(p) {
+        if (p.display === 'group' && !p.groupId) return showStatus('Выберите группу для персонажа.');
+        if (!p.libraryId && invalidSelection(p.avatarBinding ?? SGLibrary.binding(), p.avatarFile)) return;
+        if (!p.name.trim()) return showStatus('Укажите имя.');
+        const id = p.id || SGLibrary.newId();
+        const old = cfg.profiles.find(item => item.id === id);
+        const aliases = old && C.norm(old.name) !== C.norm(p.name) ? [...p.aliases, old.name] : p.aliases;
+        const profiles = [...cfg.profiles.filter(person => person.id !== id), { ...p, id, aliases }];
+        const groups = [...cfg.groups];
+        const pending = settings.pendingGroup;
+        if (pending && p.display === 'group' && p.groupId === pending.group.id) {
+            if (groups.length >= 100) return showStatus('Максимум 100 групп.');
+            groups.push(pending.group);
+            if (!profiles.some(person => person.id === pending.leader.id)) profiles.push(pending.leader);
         }
-        if (cfg.ignored.length)
-            b.append(B('Сбросить список скрытых имён', () => {
+        const changed = C.validate({ ...cfg, groups, profiles, ignored: cfg.ignored.filter(name => name !== C.norm(p.name)) });
+        if (!changed.profiles.some(person => person.id === id)
+            || (p.display === 'group' && changed.profiles.find(person => person.id === id)?.groupId !== p.groupId)) return showStatus('Проверьте состав и выбранную группу.');
+        if (changed.profiles.some(person => person.avatar)) {
+            cfg = changed;
+            save();
+            refreshPeople = true;
+            finishPeopleEditor();
+            return;
+        }
+        updateStoredProfile(async session => {
+            const staged = await stageLibrary(changed);
+            if (!session.active()) return;
+            await writeValues([[session.key, staged.profile], [globalLibraryKey, staged.library]], true);
+            if (!session.active()) return;
+            settings.edit = null;
+            settings.pendingGroup = null;
+            return { next: staged.profile, key: session.key };
+        });
+    }
+
+    function peopleSettings(body) {
+        if (settings.libraryEdit || settings.peopleView === 'library') {
+            peopleHeader(body, settings.libraryEdit ? 'Карточка библиотеки' : 'Глобальная библиотека');
+            return librarySettings(body);
+        }
+        if (settings.groupEdit) {
+            peopleHeader(body, settings.groupEdit.id ? settings.groupEdit.title : 'Новая группа');
+            return groupSettings(body);
+        }
+        if (settings.memberPicker) {
+            peopleHeader(body, settings.memberPicker.group?.title || 'Добавить персонажа');
+            return memberPicker(body, settings.memberPicker);
+        }
+        if (settings.avatarEdit) {
+            peopleHeader(body, 'Аватарка в этом чате');
+            return avatarException(body, settings.avatarEdit);
+        }
+        if (settings.edit) return personEditor(body, settings.edit);
+        const toolbar = E('div', 'sg-ui-people-tools');
+        toolbar.append(settingsButton('plus', 'Добавить персонажа', () => openMemberPicker(), true),
+            settingsButton('group', 'Создать группу', () => {
+                settings.groupEdit = { id: '', title: '', parentId: '', leaderId: '', order: cfg.groups.length, shortcut: false };
+                drawSettings();
+            }), settingsButton('library', 'Библиотека', () => {
+                settings.peopleView = 'library';
+                drawSettings();
+            }));
+        body.append(toolbar);
+        const known = new Map([...lastBuild.known, ...cfg.profiles.map(person => [person.id, person])]);
+        const groups = cfg.groups;
+        const leaders = new Map(groups.filter(group => group.leaderId).map(group => [group.leaderId, group]));
+        function line(group, leader) {
+            const branch = E('section', 'sg-ui-family');
+            const head = E('div', 'sg-ui-family-heading');
+            if (leader) head.append(portraitButton(leader, () => editProfile(leader)));
+            if (!leader || group && group.title !== leader.name) head.append(E('span', 'sg-ui-family-name', group.title));
+            if (group) head.append(settingsButton('settings', 'Настроить группу «' + group.title + '»', () => {
+                settings.groupEdit = { ...group };
+                drawSettings();
+            }));
+            head.append(settingsButton('plus', 'Добавить участника · ' + (group?.title || leader.name), () => openMemberPicker(group || {
+                id: 'group-' + (ctx().uuidv4?.() || SGLibrary.newId()),
+                title: leader.name, parentId: '', leaderId: leader.id, order: groups.length, shortcut: false,
+            }, leader)));
+            branch.append(head);
+            if (group) {
+                const subgroups = groups.filter(item => item.parentId === group.id);
+                const members = groupMembers(group).filter(person => person.id !== leader?.id && !subgroups.some(item => item.leaderId === person.id));
+                if (members.length) {
+                    const strip = E('div', 'sg-ui-member-strip');
+                    for (const member of members) strip.append(portraitButton(member, () => editProfile(member)));
+                    branch.append(strip);
+                }
+                for (const child of subgroups) branch.append(line(child, known.get(child.leaderId)));
+            }
+            return branch;
+        }
+        for (const person of SGGroups.sorted([...known.values()]).filter(item => SGGroups.display(item) === 'main')) {
+            const group = leaders.get(person.id);
+            if (!group?.parentId) body.append(line(group, person));
+        }
+        for (const group of groups) {
+            if (group.parentId) continue;
+            const leader = known.get(group.leaderId);
+            if (SGGroups.display(leader) !== 'main') body.append(line(group, leader));
+        }
+        const other = SGGroups.sorted([...known.values()]).filter(person => !leaders.has(person.id) && SGGroups.display(person) !== 'main'
+            && (SGGroups.display(person) !== 'group' || !groups.some(group => group.id === person.groupId)));
+        if (other.length) {
+            const strip = E('div', 'sg-ui-member-strip sg-ui-other');
+            for (const person of other) strip.append(portraitButton(person, () => editProfile(person)));
+            body.append(strip);
+        }
+        body.append(disclosure('Дополнительно', 'settings', panel => {
+            panel.append(check('Автоматически находить персонажей в инфоблоках', cfg.autoDetect, value => {
+                change('autoDetect', value);
+                refreshPeople = true;
+            }));
+            if (cfg.ignored.length) panel.append(B('Сбросить список скрытых имён', () => {
                 cfg.ignored = [];
                 save();
                 refreshPeople = true;
             }));
+        }, 'people-advanced'));
     }
 
+
     function metricsSettings(b) {
-        b.append(note('Формат: [Р] Имя:affinity:+1; Имя:trust:=25. Число без знака или с = — абсолютное значение. +/− — изменение. Показатели пересчитываются по истории.'));
+        b.append(settingHint('[Р] Имя:affinity:+1; Имя:trust:=25. Число без знака или с = задаёт значение. +/− прибавляет или вычитает. Расчёт идёт по истории.'));
         const add = () => {
             if (cfg.metrics.length >= 20) {
                 status = 'Максимум 20 показателей.';
@@ -1703,7 +2208,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function promptSettings(b) {
-        b.append(note('Classic и Little Hearts Club поддерживаются автоматически. Можно задать другие маркеры. Для нового формата скопируйте инструкцию в Character Note / лорбук. Старую инструкцию инфоблока отключите, чтобы не было двух.'));
+        b.append(settingHint('Classic и Little Hearts Club распознаются автоматически. Для другого формата настройте маркеры и замените прежнюю инструкцию в Character Note или лорбуке.'));
         b.append(field('Внешний тег без скобок', cfg.tag, v => change('tag', v, true)));
         const grid = E('div', 'sg-grid');
         for (const k of Object.keys(C.sections))
@@ -1734,7 +2239,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function contextSettings(b) {
         b.append(
             check('Очищать исходящий запрос Chat Completion', cfg.clean, v => change('clean', v)),
-            note('Сохраняются два последних подтверждённых инфоблока. Хранилище чата, блоки X Blocks и сообщения без повествовательного текста остаются целыми. Используйте один способ очистки.'),
+            settingHint('В запросе остаются два последних подтверждённых инфоблока. История чата и блоки X Blocks сохраняются. Используйте один способ очистки.'),
             note('Последняя проверка · ' + lastClean),
         );
     }
@@ -1747,7 +2252,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function updateDiagnostics() {
-        const report = settingsTab === 'diagnostics' && settings?.report;
+        const report = settings?.report;
         if (!report) return;
         const { hits, misses, samples, last } = performanceStats;
         const times = [...samples].sort((a, b) => a - b);
@@ -2101,7 +2606,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
 
     function dataSettings(b) {
-        b.append(note('Настройки хранятся на сервере SillyTavern. JSON содержит настройки и пути к файлам. Для другого сервера используйте ZIP.'));
+        b.append(settingHint('JSON содержит настройки и пути к файлам. Для переноса изображений на другой сервер выберите ZIP.'));
         const scopeControl = select('Область профиля', cfg.scope, [['chat', 'Только исключения текущего чата'], ['card', 'Общий профиль карточки']], scope => {
             if (scope === cfg.scope) return;
             storageKey = scope === 'card' ? SGProfiles.cardKey(cardKey) : SGProfiles.chatKey(chatKey);
@@ -2381,6 +2886,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
         clear();
         closeSettings();
+        wandThemeObserver?.disconnect();
         wandItem?.remove();
         style?.remove();
         doc.removeEventListener('keydown', esc);
