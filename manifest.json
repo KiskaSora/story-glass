@@ -1,0 +1,16 @@
+{
+  "display_name": "Story Glass",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "version": "0.2.0",
+  "auto_update": false,
+  "hooks": {
+    "activate": "activate",
+    "disable": "deactivate",
+    "delete": "deactivate",
+    "clean": "deactivate"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "ec72d03b-70eb-435c-a893-d6be2e0bb4ce",
+  "scriptName": "Story Glass — Hide raw infoblock (display only)",
+  "findRegex": "/<infoblock\\b[^>]*>[\\s\\S]*?<\\/infoblock\\s*>/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

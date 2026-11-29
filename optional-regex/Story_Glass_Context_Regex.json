@@ -1,0 +1,17 @@
+{
+  "id": "de61b304-6c0f-4fde-b6e6-04ba188e4f75",
+  "scriptName": "Story Glass — Context Cleaner (depth 4 fallback)",
+  "findRegex": "/<infoblock\\b[^>]*>[\\s\\S]*?<\\/infoblock\\s*>/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": false,
+  "promptOnly": true,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": 4,
+  "maxDepth": null
+}
