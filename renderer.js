@@ -1475,7 +1475,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 if (!widget) {
                     widget = { root: E('div', 'sg-root'), target, tab: '', hiddenNodes: [] };
                     widgets.set(id, widget);
-                    target.append(widget.root);
+                }
+                if (widget.root.dataset.position !== cfg.panelPosition) {
+                    widget.root.dataset.position = cfg.panelPosition;
+                    if (cfg.panelPosition === 'top') target.prepend(widget.root);
+                    else target.append(widget.root);
                 }
                 if (widget.s === state && widget.revision === revision && widget.known === known) continue;
                 Object.assign(widget, { s: state, revision, known });
@@ -1718,6 +1722,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const preview = E('div', 'sg-root sg-ui-preview');
         preview.setAttribute('aria-label', 'Предпросмотр оформления');
         preview.dataset.layout = cfg.layout;
+        const storySample = append(E('div', 'sg-ui-story-sample'), E('i'), E('i'));
+        storySample.setAttribute('aria-hidden', 'true');
+        const stage = append(E('div', 'sg-ui-preview-stage'), preview, storySample);
         const title = E('div', cfg.layout === 'little-hearts' ? 'lhc-title' : 'sg-title', cfg.title);
         const avatars = E('div', 'sg-ui-preview-portraits');
         const people = lastBuild.castFor?.().slice(0, 4) || [];
@@ -1739,6 +1746,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const visual = key ? { ...cfg, [key]: value } : cfg;
             title.textContent = visual.title;
             skin(preview, visual);
+            stage.dataset.position = visual.panelPosition;
             for (const score of scores) score.hidden = visual.hideScores || !visual.modules.stats;
         };
         update();
@@ -1746,7 +1754,12 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         sliders.append(range('Размер аватарок', 'avatarSize', 30, 72, update), range('Непрозрачность', 'opacity', 35, 100, update),
             range('Скругление', 'radius', 0, 28, update));
         if (cfg.blurEnabled) sliders.append(range('Сила размытия', 'blur', 0, 30, update));
-        body.append(themes, append(E('div', 'sg-ui-preview-stage'), preview), sliders,
+        body.append(themes, stage,
+            select('Положение инфоблока', cfg.panelPosition, [['top', 'Над сообщением'], ['bottom', 'Под сообщением']], value => {
+                change('panelPosition', value);
+                update();
+            }),
+            sliders,
             field('Название', cfg.title, value => { change('title', value); update(); }),
             select('Макет профиля', cfg.layout, [['standard', 'Универсальный'], ['little-hearts', 'Little Hearts Club Legacy']], layout => {
                 if (layout === cfg.layout) return;

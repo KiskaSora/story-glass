@@ -17,6 +17,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
+        panelPosition: 'bottom',
         enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
 
@@ -33,6 +34,7 @@ const SGCore = (() => {
         out.mode = ['auto', 'solo', 'multi'].includes(raw.mode) ? raw.mode : 'auto';
         out.scope = raw.scope === 'card' ? 'card' : 'chat';
         out.layout = raw.layout === 'little-hearts' ? 'little-hearts' : 'standard';
+        out.panelPosition = raw.panelPosition === 'top' ? 'top' : d.panelPosition;
         for (const [k, min, max] of [['avatarSize', 30, 72], ['opacity', 35, 100], ['blur', 0, 30], ['radius', 0, 28], ['renderDepth', 0, 100]])
             if (raw[k] !== undefined && Number.isFinite(+raw[k]))
                 out[k] = clamp(Math.round(+raw[k]), min, max);
