@@ -1282,3 +1282,38 @@
     max-width: none;
     margin: 0;
 }
+
+/* Compact standard navigation, independent of host theme and container width. */
+.sg-root[data-layout=standard] .sg-tab-actions {
+    display:flex; flex:0 1 auto; align-items:center; justify-content:space-evenly;
+    flex-wrap:wrap; min-width:0; max-width:100%; gap:2px;
+}
+.sg-root[data-layout=standard] .sg-tab-actions .sg-btn {
+    flex:1 1 32px; min-width:32px !important; min-height:34px !important;
+    height:34px !important; padding:2px !important; line-height:1 !important;
+}
+.sg-root[data-layout=standard] .sg-tab-actions .sg-icon,
+.sg-root[data-layout=standard] .sg-tab-actions .sg-icon svg {
+    width:21px !important; height:21px !important; flex-basis:21px;
+}
+.sg-root[data-layout=standard] .sg-tab-actions .sg-btn[aria-expanded=true] {
+    color:var(--sg-accent) !important; border-color:var(--sg-accent) !important;
+}
+.sg-root[data-layout=standard] .sg-footer {container-type:inline-size; gap:3px;}
+@container (max-width:460px) {
+    .sg-root[data-layout=standard] .sg-location,
+    .sg-root[data-layout=standard] .sg-footer .sg-tabs {
+        flex:1 1 100%; width:100%; margin:0;
+    }
+    .sg-root[data-layout=standard] .sg-tab-actions {flex:1 1 100%; width:100%;}
+}
+@media (pointer:coarse), (max-width:600px) {
+    .sg-root[data-layout=standard] .sg-footer .sg-tabs {flex:1 1 100%; margin:0; justify-content:flex-start;}
+    .sg-root[data-layout=standard] .sg-tab-actions {flex:1 1 100%;}
+    .sg-root[data-layout=standard] .sg-tab-actions .sg-btn {min-height:44px !important; height:44px !important;}
+    .sg-root[data-layout=standard][data-compact=true] .sg-cast-solo {padding:2px 0;}
+    .sg-root[data-layout=standard][data-compact=true] .sg-cast-solo .sg-char {padding:2px 3px !important;}
+    .sg-root[data-layout=standard][data-compact=true] .sg-divider {margin:4px 0;}
+    .sg-root[data-layout=standard] .sg-person {gap:7px; padding:5px 0;}
+    .sg-root[data-layout=standard] .sg-detail {min-width:0; overflow-wrap:break-word; word-break:normal;}
+}

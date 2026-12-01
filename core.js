@@ -2,6 +2,7 @@ import { SGFiles } from './files.js';
 import { SGGroups } from './groups.js';
 import { SGLibrary } from './library.js';
 import { fullPrompt } from './prompt.js';
+import { uniqueTransliterated } from './names.js';
 
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
@@ -256,9 +257,10 @@ const SGCore = (() => {
         }
         for (const profile of cfg.profiles)
             register(profile);
+        const transliterated = name => uniqueTransliterated(name, Array.from(names).filter(([label, id]) => !ambiguous.has(label) && !known.get(id)?.autoDiscovered));
         for (const profile of seeds) {
             const key = norm(profile.name);
-            const id = names.get(key);
+            const id = names.get(key) ?? transliterated(key);
             if (ambiguous.has(key)) continue;
             if (id) {
                 const saved = known.get(id);
@@ -276,11 +278,13 @@ const SGCore = (() => {
                 return null;
             if (names.has(key))
                 return names.get(key);
+            const equivalent = transliterated(key);
+            if (equivalent) return equivalent;
             if (!cfg.autoDetect)
                 return null;
             return register({
                 id: 'auto:' + key, name: cleanName(name), aliases: [],
-                role: 'npc', color: cfg.accent, avatar: '', pin: false, auto: true,
+                role: 'npc', color: cfg.accent, avatar: '', pin: false, auto: true, autoDiscovered: true,
             }, entry);
         }
 

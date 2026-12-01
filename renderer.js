@@ -842,7 +842,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         r.append(avatar(prof));
         const d = E('div', 'sg-detail');
         d.style.setProperty('--sg-pcolor', prof.color);
-        d.append(E('strong', '', p.name));
+        d.append(E('strong', '', prof.name || p.name));
         if (cfg.modules.mood)
             d.append(note(p.mood));
         if (cfg.modules.clothes)
@@ -919,6 +919,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const bottom = E('div', 'sg-row sg-footer'), location = E('div', 'sg-grow sg-note sg-location', cfg.modules.place ? w.place : '');
         if (location.textContent.trim()) bottom.append(location);
         const tabs = E('div', 'sg-row sg-tabs');
+        const actions = E('div', 'sg-tab-actions');
         for (const group of shortcuts) {
             const key = 'g:' + group.id;
             const button = B(group.title, () => toggle(key));
@@ -933,8 +934,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 const b = ib(k, t, () => toggle(k));
                 b.dataset.sgTab = k;
                 b.setAttribute('aria-expanded', String(v.tab === k));
-                tabs.append(b);
+                actions.append(b);
             }
+        if (actions.childElementCount) tabs.append(actions);
         bottom.append(tabs);
         root.append(E('div', 'sg-divider'), bottom);
         const panel = E('div', 'sg-panel');

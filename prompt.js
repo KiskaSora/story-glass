@@ -19,6 +19,7 @@ export function fullPrompt(cfg) {
         'Описывай точные позы, ориентацию тела, расстояние, жесты, положение конечностей и физические взаимодействия. Фиксируй итоговое визуальное состояние сцены.',
         `Включай только присутствующих персонажей. Для параллельных сцен используй отдельные [${s.world}] и [${s.people}] для каждой локации. Не смешивай персонажей разных сцен.`,
         'Не выдумывай неустановленную одежду, чувства или действия {{user}}. Для неизвестных деталей пиши «не указано».',
+        'Сохраняй точное установленное написание имён персонажей, включая исходный алфавит; не переводи и не транслитерируй имена.',
     ] : [
         `Append a complete <${tag}> after every narrative response, at the end of the message, after the narrative.`,
         '',
@@ -33,6 +34,7 @@ export function fullPrompt(cfg) {
         'Describe exact poses, orientation, proximity, gestures, limb placement and physical interactions. Record the final visual state of the scene.',
         `Include only present characters. For parallel scenes, use separate [${s.world}] and [${s.people}] sections for each location. Never mix characters from different scenes.`,
         'Do not invent unestablished clothing, feelings or actions for {{user}}. Use "not specified" for unknown details.',
+        'Keep character names in their exact established spelling and original alphabet; do not translate or transliterate names.',
     ];
     if (cfg.modules.stats && metrics.length) {
         lines.push('', ru ? `[${s.stats}] Только изменившиеся показатели отношений взрослых персонажей.` : `[${s.stats}] Changed adult relationship scores only.`);
