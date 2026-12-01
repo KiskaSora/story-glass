@@ -38,7 +38,7 @@ export function fullPrompt(cfg) {
     ];
     if (cfg.modules.stats && metrics.length) {
         lines.push('', ru ? `[${s.stats}] Только изменившиеся показатели отношений взрослых персонажей.` : `[${s.stats}] Changed adult relationship scores only.`);
-        if (routes) lines.push(ru ? 'Формат: SU:+1; GO:-2; GE:+1; TO:+2 (Сукуна, Сатору, Сугуру, Тодзи соответственно).' : 'Format: SU:+1; GO:-2; GE:+1; TO:+2 (Sukuna, Gojo, Geto, Toji respectively).');
+        if (routes && !cfg.externalAffinity) lines.push(ru ? 'Формат: SU:+1; GO:-2; GE:+1; TO:+2 (Сукуна, Сатору, Сугуру, Тодзи соответственно).' : 'Format: SU:+1; GO:-2; GE:+1; TO:+2 (Sukuna, Gojo, Geto, Toji respectively).');
         else {
             lines.push(ru ? 'Формат: Имя:metric_id:+1; Имя:metric_id:-2. Используй точное имя или установленный псевдоним.' : 'Format: Name:metric_id:+1; Name:metric_id:-2. Use the exact name or an established alias.');
             lines.push((ru ? 'Показатели: ' : 'Metrics: ') + metrics.map(m => `${m.id} (${m.name}, ${m.min}..${m.max})`).join('; '));
@@ -46,6 +46,7 @@ export function fullPrompt(cfg) {
         }
         lines.push(ru ? 'Не включай неизменившиеся показатели и весь раздел, если ничего не изменилось. Не начисляй романтические баллы детям.' : 'Omit unchanged routes and the entire section if nothing changed. Never assign romantic scores to children.');
     }
+    if (cfg.externalAffinity) lines.push(ru ? 'Симпатию считает Love Score. Не выводи её повторно в разделе показателей Story Glass.' : 'Love Score manages affinity. Do not duplicate its score in Story Glass stat updates.');
     if (cfg.relationshipTimeline) lines.push('', ru ? '[REL] Только новые подтверждённые в сюжете этапы отношений с {{user}} и точные установленные даты: Имя | met/together/engaged/married/breakup/unengaged/divorced | ДД.ММ.ГГГГ. met — первая встреча; together — взаимное начало отношений; engaged — помолвка; married — свадьба; breakup — расставание; unengaged — отмена помолвки; divorced — развод. Не выводи длительность, не определяй отношения по баллам, не выдумывай даты, пропусти при отсутствии изменений.' : '[REL] Newly confirmed milestones with {{user}} only: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. met = first meeting, together = mutually established relationship, engaged = engagement, married = wedding, breakup = separation, unengaged = cancelled engagement, divorced = divorce. Never infer romance from scores or invent dates. Omit when unchanged.');
     lines.push('', ru ? `[${s.events}] Только новые, обновлённые или завершённые события, планы, приглашения и сообщения. Пропусти раздел, если изменений нет.` : `[${s.events}] New, updated or completed events, plans, invitations and messages only. Omit if unchanged.`,
         '',

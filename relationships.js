@@ -11,7 +11,7 @@ export function storyDay(value) {
 }
 export function eventLine(value) {
     const [name,kind,date,...rest] = String(value).split('|').map(v=>v.trim());
-    if (rest.length || !name || ![...milestones,'breakup','unengaged','divorced'].includes(kind) || storyDay(date)===null) return null;
+    if (rest.length || !name || ![...milestones,'breakup','unengaged','divorced'].includes(kind) || !/^\d{2}\.\d{2}\.\d{4}$/.test(date) || storyDay(date)===null) return null;
     return {name,kind,date};
 }
 export function advanceTimeline(previous,event) {
@@ -46,7 +46,7 @@ export function loveScore(c,p,data) {
     const names=[p.name,...(p.aliases??[])].map(normalize).filter(Boolean);
     const same=(name)=>names.includes(normalize(name));
     const avatar=p.avatarBinding?.kind==='card'?p.avatarBinding.id:'';
-    const npcs=Array.isArray(data.groupNpcs)?data.groupNpcs:[];
+    const npcs=Array.isArray(data.groupNpcs)?data.groupNpcs.filter(Boolean):[];
     const native=c?.characters?.[c.characterId];
     const own=!c?.groupId&&(avatar&&avatar===native?.avatar || same(native?.name??c?.name2) || names.some(n=>uniqueTransliterated(n,[[normalize(native?.name??c?.name2),'main']])==='main'));
     let found;

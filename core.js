@@ -443,6 +443,7 @@ const SGCore = (() => {
 
         return {
             known, records, sync, matches,
+            latestRecord() { for(let i=posts.length-1;i>=0;i--) if(records.has(posts[i]))return records.get(posts[i]); return null; },
             castFor() {
                 return SGGroups.sorted([...featured].map(id => known.get(id)));
             },
@@ -522,6 +523,7 @@ const SGCore = (() => {
         }))
             if (m[k])
                 lines.push('[' + s[k] + '] ' + desc + ' Omit if unchanged.');
+        if (cfg.externalAffinity) lines.push('Love Score manages affinity; do not duplicate its score in Story Glass stats.');
         if (cfg.relationshipTimeline) lines.push('[REL] Only newly confirmed milestones with exact established dates: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores; omit when unchanged or unknown.');
         lines.push('Close with </' + cfg.tag + '>.');
         return lines.join('\n');

@@ -814,7 +814,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const score = s === latestRecord ? loveScore(ctx(),p,liveLove) : null;
             return score ? {...score, external:true} : {value:null, external:true};
         }
-        return {value:s.scores.get(p.id + '\\u0000' + m.id) ?? m.initial,min:m.min,max:m.max,external:false};
+        return {value:s.scores.get(p.id + '\u0000' + m.id) ?? m.initial,min:m.min,max:m.max,external:false};
     }
 
     function manualDates(person) {
@@ -1515,7 +1515,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
             const { records, known } = lastBuild;
             const previousLatest=latestRecord;
-            latestRecord=records.get(Array.from(records.keys()).at(-1)) ?? null;
+            latestRecord=lastBuild.latestRecord?.() ?? null;
             if(previousLatest!==latestRecord) revision++;
             const cutoff = lastBuild.oldestPost(cfg.renderDepth);
             const validTargets = new Map();
@@ -1572,7 +1572,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function refreshLove(c=ctx()) {
         const data = loveData(c);
-        const signature = JSON.stringify([c?.chatId, data?.score, data?.maxScore, (data?.groupNpcs??[]).map(n=>[n.id,n.name,n.nameEn,n.avatar,n.score,n.maxScore]),Boolean(data)]);
+        const signature = JSON.stringify([c?.chatId, data?.score, data?.maxScore, (Array.isArray(data?.groupNpcs)?data.groupNpcs:[]).filter(Boolean).map(n=>[n.id,n.name,n.nameEn,n.avatar,n.score,n.maxScore]),Boolean(data)]);
         liveLove=data;
         if(signature!==loveSignature) { loveSignature=signature; if(cfg.scoreSource!=='local') { revision++; return true; } }
         return false;
@@ -1932,7 +1932,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 for(const k of milestones)if(!reset&&draft[k]&&storyDay(draft[k])===null)return showStatus('Проверьте формат дат: ДД.ММ.ГГГГ.','error');
                 const old=c.chatMetadata.storyGlassTimeline;
                 const next={...old};
-                if(reset)delete next[p.id];else Object.defineProperty(next,p.id,{value:Object.fromEntries(milestones.map(k=>[k,draft[k]?.trim()??''])),enumerable:true,configurable:true,writable:true});
+                const changed={...manual};
+                for(const k of milestones) {
+                    const value=draft[k]?.trim()??'';
+                    if(value===(automatic[k]??'')) delete changed[k];
+                    else if(value!==(manual[k]??automatic[k]??'')) changed[k]=value;
+                }
+                if(reset||!Object.keys(changed).length)delete next[p.id];
+                else Object.defineProperty(next,p.id,{value:changed,enumerable:true,configurable:true,writable:true});
                 c.chatMetadata.storyGlassTimeline=next;
                 try {await c.saveMetadata();if(keyFor(ctx()).chat===key){revision++;schedule();drawSettings();}}
                 catch(error){if(keyFor(ctx()).chat===key)c.chatMetadata.storyGlassTimeline=old;showStatus('Не удалось сохранить даты.','error');}
@@ -3074,7 +3081,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (stopped || !profileReady || chatKey !== key || keyFor(ctx()).chat !== key
                 || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) return;
             refreshLove();
-            const promptCfg=externalMode()?{...cfg,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg;
+            const promptCfg=externalMode()?{...cfg,externalAffinity:true,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg;
             injectPrompt(ctx(), C.prompt(promptCfg));
         } catch (error) {
             clearInfoblockPrompt();
