@@ -1,6 +1,7 @@
 import { SGFiles } from './files.js';
 import { SGGroups } from './groups.js';
 import { SGLibrary } from './library.js';
+import { fullPrompt } from './prompt.js';
 
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
@@ -17,7 +18,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
-        panelPosition: 'bottom',
+        panelPosition: 'bottom', promptLanguage: 'ru', autoPrompt: true, promptFormat: 'full',
         enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
 
@@ -26,9 +27,11 @@ const SGCore = (() => {
             raw = {};
         const d = defaults();
         const out = { ...d };
-        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean'])
+        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt'])
             if (typeof raw[k] === 'boolean')
                 out[k] = raw[k];
+        out.promptLanguage = raw.promptLanguage === 'en' ? 'en' : 'ru';
+        out.promptFormat = raw.promptFormat === 'modules' ? 'modules' : 'full';
         out.title = str(raw.title || d.title, 80);
         out.theme = themes.includes(raw.theme) ? raw.theme : d.theme;
         out.mode = ['auto', 'solo', 'multi'].includes(raw.mode) ? raw.mode : 'auto';
@@ -482,7 +485,8 @@ const SGCore = (() => {
     }
 
     function prompt(cfg) {
-        const s = cfg.sections, m = cfg.modules, lines = ['After each narrative reply append <' + cfg.tag + '>. Use Russian content and the exact section markers. Do not output interface markup.'];
+        if (cfg.promptFormat !== 'modules') return fullPrompt(cfg);
+        const s = cfg.sections, m = cfg.modules, lines = ['After each narrative reply append <' + cfg.tag + '>. Use ' + (cfg.promptLanguage === 'en' ? 'English' : 'Russian') + ' content and the exact section markers. Do not output interface markup.'];
         const w = [m.date ? 'DD.MM.YYYY (weekday)' : null, m.time ? 'HH:MM' : null, m.weather ? 'temperature, weather' : null, m.place ? 'precise location' : null];
         if (w.some(Boolean))
             lines.push('[' + s.world + '] ' + w.map(x => x || '—').join(' | '));

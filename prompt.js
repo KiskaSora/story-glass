@@ -1,0 +1,58 @@
+export function fullPrompt(cfg) {
+    const ru = cfg.promptLanguage !== 'en';
+    const s = cfg.sections, tag = cfg.tag;
+    const routes = cfg.groups.some(g => ['legacy-SU','legacy-GO','legacy-GE','legacy-TO'].includes(g.id))
+        || cfg.profiles.some(p => ['legacy-person-SU','legacy-person-GO','legacy-person-GE','legacy-person-TO'].includes(p.id));
+    const metrics = cfg.metrics || [];
+    const tracked = cfg.profiles.filter(p => p.role === 'main' || (p.pin && p.role !== 'child' && p.role !== 'player')).map(p => p.name);
+    const lines = ru ? [
+        `После каждого сюжетного ответа добавляй полный <${tag}> непосредственно в конец сообщения, после повествования.`,
+        '',
+        `[${s.world}] ДД.ММ.ГГГГ (день недели) | ЧЧ:ММ | Температура, погода | Точная локация`,
+        '',
+        `[${s.people}]`,
+        'Имя | Эмоциональное состояние, выражение лица | Полный наряд, обувь, аксессуары, причёска, макияж | Текущая поза тела, положение в пространстве, физический контакт, предметы в руках',
+        '',
+        'Включай ВСЕХ физически присутствующих персонажей, включая {{user}}, детей и значимых NPC. Описывай детей с той же полнотой визуальных деталей, что и взрослых.',
+        `В [${s.people}] используй компактные описательные фразы, а не художественную прозу. Сохраняй каждую установленную визуальную деталь, исключая лишние слова.`,
+        'Сохраняй установленные цвета одежды, ткани, узоры, слои, аксессуары, обувь, причёску и макияж. Не сокращай установленные описания нарядов. Отслеживай снятые вещи, пятна, мокрую ткань, складки, повреждения одежды и другие видимые изменения.',
+        'Описывай точные позы, ориентацию тела, расстояние, жесты, положение конечностей и физические взаимодействия. Фиксируй итоговое визуальное состояние сцены.',
+        `Включай только присутствующих персонажей. Для параллельных сцен используй отдельные [${s.world}] и [${s.people}] для каждой локации. Не смешивай персонажей разных сцен.`,
+        'Не выдумывай неустановленную одежду, чувства или действия {{user}}. Для неизвестных деталей пиши «не указано».',
+    ] : [
+        `Append a complete <${tag}> after every narrative response, at the end of the message, after the narrative.`,
+        '',
+        `[${s.world}] DD.MM.YYYY (weekday) | HH:MM | Temperature, weather | Precise location`,
+        '',
+        `[${s.people}]`,
+        'Name | Emotional state, facial expression | Complete outfit, footwear, accessories, hairstyle, makeup | Current body pose, spatial position, physical contact, held objects',
+        '',
+        'Include EVERY physically present character, including {{user}}, children and relevant NPCs. Children require the same visual detail as adults.',
+        `Use compact descriptive phrases rather than literary prose in [${s.people}]. Preserve every established visual detail while minimizing filler words.`,
+        'Preserve established clothing colors, fabrics, patterns, layers, accessories, footwear, hairstyle and makeup. Never shorten established outfit descriptions. Track removed garments, stains, wet fabric, wrinkles, damaged clothing and other visible changes.',
+        'Describe exact poses, orientation, proximity, gestures, limb placement and physical interactions. Record the final visual state of the scene.',
+        `Include only present characters. For parallel scenes, use separate [${s.world}] and [${s.people}] sections for each location. Never mix characters from different scenes.`,
+        'Do not invent unestablished clothing, feelings or actions for {{user}}. Use "not specified" for unknown details.',
+    ];
+    if (cfg.modules.stats && metrics.length) {
+        lines.push('', ru ? `[${s.stats}] Только изменившиеся показатели отношений взрослых персонажей.` : `[${s.stats}] Changed adult relationship scores only.`);
+        if (routes) lines.push(ru ? 'Формат: SU:+1; GO:-2; GE:+1; TO:+2 (Сукуна, Сатору, Сугуру, Тодзи соответственно).' : 'Format: SU:+1; GO:-2; GE:+1; TO:+2 (Sukuna, Gojo, Geto, Toji respectively).');
+        else {
+            lines.push(ru ? 'Формат: Имя:metric_id:+1; Имя:metric_id:-2. Используй точное имя или установленный псевдоним.' : 'Format: Name:metric_id:+1; Name:metric_id:-2. Use the exact name or an established alias.');
+            lines.push((ru ? 'Показатели: ' : 'Metrics: ') + metrics.map(m => `${m.id} (${m.name}, ${m.min}..${m.max})`).join('; '));
+            if (tracked.length) lines.push((ru ? 'Отслеживаемые персонажи: ' : 'Tracked characters: ') + tracked.join(', '));
+        }
+        lines.push(ru ? 'Не включай неизменившиеся показатели и весь раздел, если ничего не изменилось. Не начисляй романтические баллы детям.' : 'Omit unchanged routes and the entire section if nothing changed. Never assign romantic scores to children.');
+    }
+    lines.push('', ru ? `[${s.events}] Только новые, обновлённые или завершённые события, планы, приглашения и сообщения. Пропусти раздел, если изменений нет.` : `[${s.events}] New, updated or completed events, plans, invitations and messages only. Omit if unchanged.`,
+        '',
+        ru ? `Всегда выводи полные [${s.world}] и [${s.people}] для внешней генерации изображений. Не используй частичные обновления нарядов, ссылки вроде «как раньше», внутренние мысли, статические описания внешности, историю отношений, вычисленные длительности или разметку интерфейса.` : `Always output complete [${s.world}] and [${s.people}] for external image generation. Do not use partial outfit updates, references such as "same as before", internal thoughts, static physical descriptions, relationship histories, calculated durations or interface markup.`,
+        ru ? `Пиши содержимое инфоблока на русском. Закрывай блок тегом </${tag}>.` : `Write infoblock content in English. Close with </${tag}>.`);
+    return lines.join('\n');
+}
+
+export function injectPrompt(context, value) {
+    if (typeof context?.setExtensionPrompt !== 'function') return false;
+    context.setExtensionPrompt('story-glass-infoblock', value, 1, 0, false, 0);
+    return true;
+}

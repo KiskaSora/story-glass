@@ -52,6 +52,7 @@ import { SGLibrary } from './library.js';
 import { SGProfiles } from './profiles.js';
 import { SGData } from './data.js';
 import { reconcileRaw } from './dom.js';
+import { injectPrompt } from './prompt.js';
 
 function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const doc = host.document;
@@ -1834,7 +1835,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             button.append(settingsIcon('check'));
             grid.append(button);
         }
-        body.append(grid, settingHint('Переключатели меняют панель и конструктор промпта. Чтобы изменить вывод модели, обновите её инструкцию в разделе «Промпт».'));
+        body.append(grid, settingHint('Переключатели меняют панель. Полный визуальный промпт всегда содержит сцену и полный наряд/позу; дополнительные разделы доступны в режиме «По модулям».'));
     }
 
 
@@ -2365,8 +2366,18 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function promptSettings(b) {
-        b.append(append(E('div', 'sg-ui-hint-row'), field('Внешний тег без скобок', cfg.tag, v => change('tag', v, true)),
-            settingHint('Classic и Little Hearts Club распознаются автоматически. Для своего формата обновите маркеры и инструкцию в лорбуке или Character Note.')));
+        b.append(
+            check('Автоматически добавлять инфоблок в запрос', cfg.autoPrompt, v => {
+                change('autoPrompt', v);
+                if (!v) clearInfoblockPrompt();
+            }),
+            select('Язык инфоблока', cfg.promptLanguage, [['ru', 'Русский (RU)'], ['en', 'English (EN)']], v => change('promptLanguage', v, true)),
+            select('Шаблон', cfg.promptFormat, [['full', 'Полный визуальный'], ['modules', 'По модулям (прежний)']], v => change('promptFormat', v, true)),
+            note(typeof ctx()?.setExtensionPrompt === 'function'
+                ? 'Инструкция автоматически отправляется при сюжетной генерации. Ручная вставка не нужна; удалите старую дублирующую инструкцию из лорбука или Character Note.'
+                : 'Эта версия SillyTavern не предоставляет API автоподстановки. Можно скопировать промпт вручную.'),
+            append(E('div', 'sg-ui-hint-row'), field('Внешний тег без скобок', cfg.tag, v => change('tag', v, true)),
+                settingHint('Classic и Little Hearts Club распознаются автоматически. Маркеры сохраняются при смене языка.')));
         const grid = E('div', 'sg-ui-marker-grid');
         const labels = { world: 'Сцена', people: 'Персонажи', stats: 'Показатели', thoughts: 'Мысли', events: 'События',
             chat: 'Сообщения', inventory: 'Инвентарь', money: 'Деньги', health: 'Здоровье' };
@@ -2924,6 +2935,27 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
     }
 
+    function clearInfoblockPrompt() {
+        try { injectPrompt(ctx(), ''); }
+        catch (error) { console.warn('[Story Glass prompt]', error); }
+    }
+
+    async function prepareInfoblockPrompt(type, _options, dryRun) {
+        clearInfoblockPrompt();
+        if (stopped || dryRun || !['normal', 'continue', 'swipe', 'regenerate', 'append'].includes(type || 'normal')) return;
+        const c = ctx(), key = keyFor(c).chat;
+        if (!c || !key) return;
+        try {
+            if (!load(c)) await profileLoad;
+            if (stopped || !profileReady || chatKey !== key || keyFor(ctx()).chat !== key
+                || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) return;
+            injectPrompt(ctx(), C.prompt(cfg));
+        } catch (error) {
+            clearInfoblockPrompt();
+            console.warn('[Story Glass prompt]', error);
+        }
+    }
+
     function cleanPrompt(data) {
         const c = ctx();
         if (!c || !generation || keyFor(c).chat !== generation.chat)
@@ -3019,11 +3051,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function chatChanged() {
+        clearInfoblockPrompt();
         generation = null;
         orderChanged();
     }
 
     function endGeneration() {
+        clearInfoblockPrompt();
         generation = null;
         schedule();
     }
@@ -3037,6 +3071,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (stopped)
             return;
         stopped = true;
+        clearInfoblockPrompt();
         if (frame !== null)
             host.cancelAnimationFrame(frame);
         observer?.disconnect();
@@ -3101,8 +3136,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         });
         const events = c.eventTypes ?? c.event_types;
         const startEvent = events?.GENERATION_AFTER_COMMANDS ? 'GENERATION_AFTER_COMMANDS' : 'GENERATION_STARTED';
-        on(c, startEvent, (type, _options, dryRun) => {
+        on(c, startEvent, async (type, options, dryRun) => {
             generation = dryRun ? null : { type: type || 'normal', chat: keyFor(ctx()).chat };
+            await prepareInfoblockPrompt(type, options, dryRun);
         });
         on(c, 'GENERATION_ENDED', endGeneration);
         on(c, 'GENERATION_STOPPED', endGeneration);
