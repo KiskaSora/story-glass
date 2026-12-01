@@ -532,7 +532,7 @@ const SGCore = (() => {
             lines.push('[' + s.world + '] ' + w.map(x => x || '—').join(' | '));
         if (m.clothes || m.pose || m.mood) {
             lines.push('[' + s.people + '] One line per physically present character: Name | ' + (m.mood ? 'visible emotional state and expression' : '—') + ' | ' + (m.clothes ? 'complete outfit, footwear, accessories, hairstyle, makeup' : '—') + ' | ' + (m.pose ? 'exact current pose, spatial position, physical contact, held objects' : '—') + '.');
-            lines.push('Include the player and children when present. Preserve established visual details; no “same as before”. Do not invent player actions or appearance. Separate parallel scenes with separate world and character sections. Use compact phrases.');
+            lines.push('Include the player and children when present. Preserve established visual details; no “same as before”. Do not invent player actions or appearance. Separate parallel scenes with separate world and character sections. Use compact phrases. Give main characters, {{user}}, children and recurring cast complete visual detail in each enabled field; concise phrasing for incidental NPCs must not discard established details.');
         }
         if (m.stats && cfg.metrics.length) {
             lines.push('[' + s.stats + '] Only meaningful numeric changes, separated by semicolons: Name:metric_id:+1; Name:metric_id:-1; Name:metric_id:=20 (absolute). Metrics: ' + cfg.metrics.map(x => x.id + ' (' + x.name + ', ' + x.min + '..' + x.max + ', start ' + x.initial + ')').join('; ') + '. Do not assign romantic metrics to children.');

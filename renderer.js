@@ -896,6 +896,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return r;
     }
 
+    function isPrimaryScenePerson(person, visibility) {
+        return visibility === 'main' || ['main','player','child'].includes(person?.role) || Boolean(person?.pin);
+    }
+
     // Keep scene descriptions complete in history and in the expandable detail.
     function compactPersonRow(p, key, expanded) {
         const prof = profile(p.id) || { name: p.name, color: cfg.accent };
@@ -1258,10 +1262,12 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 if (s.scenes.length > 1)
                     panel.append(note(sc.world));
                 for (const [personIndex,p] of sc.people.entries()) {
-                    const visibility = SGGroups.display(profile(p.id));
+                    const person = profile(p.id);
+                    const visibility = SGGroups.display(person);
                     if (visibility === 'hidden' || visibility === 'group') continue;
                     const key = JSON.stringify([sceneIndex,p.id || p.name,personIndex]);
-                    panel.append(!legacy && cfg.compactScene ? compactPersonRow(p,key,expanded) : personRow(p));
+                    const important = isPrimaryScenePerson(person, visibility);
+                    panel.append(!legacy && cfg.compactScene && !important ? compactPersonRow(p,key,expanded) : personRow(p));
                 }
                 for (const ex of sc.extra)
                     panel.append(note(ex));
@@ -1984,7 +1990,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 B('Акцент темы', () => change('accent', C.defaults().accent, true))),
             check('Размытие фона', cfg.blurEnabled, value => change('blurEnabled', value, true)),
             check('Компактный режим', cfg.compact, value => { change('compact', value); update(); }),
-            check('Сворачивать описания персонажей в сцене', cfg.compactScene, value => change('compactScene', value)),
+            check('Сворачивать описания второстепенных NPC', cfg.compactScene, value => change('compactScene', value)),
             check('Скрыть цифры отношений', cfg.hideScores, value => { change('hideScores', value); update(); }));
     }
 

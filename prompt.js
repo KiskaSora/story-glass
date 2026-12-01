@@ -21,6 +21,7 @@ export function fullPrompt(cfg) {
         `Включай только присутствующих персонажей. Для параллельных сцен используй отдельные [${s.world}] и [${s.people}] для каждой локации. Не смешивай персонажей разных сцен.`,
         'Не выдумывай неустановленную одежду, чувства или действия {{user}}. Для неизвестных деталей пиши «не указано».',
         'Сохраняй точное установленное написание имён персонажей, включая исходный алфавит; не переводи и не транслитерируй имена.',
+        'Главных персонажей, {{user}}, детей и постоянных участников описывай особенно полно: не пропускай ни одного установленного визуального элемента. Для эпизодических NPC используй более короткие фразы, но сохраняй все установленные детали и четыре поля формата. Не сокращай главный состав ради длины блока.',
     ] : [
         `Append a complete <${tag}> after every narrative response, at the end of the message, after the narrative.`,
         '',
@@ -36,6 +37,7 @@ export function fullPrompt(cfg) {
         `Include only present characters. For parallel scenes, use separate [${s.world}] and [${s.people}] sections for each location. Never mix characters from different scenes.`,
         'Do not invent unestablished clothing, feelings or actions for {{user}}. Use "not specified" for unknown details.',
         'Keep character names in their exact established spelling and original alphabet; do not translate or transliterate names.',
+        'Give main characters, {{user}}, children and recurring cast especially complete visual descriptions without losing any established detail. Use more concise phrasing for incidental NPCs, while retaining every established visual detail and all four fields. Never shorten the main cast to save space.',
     ];
     if (cfg.modules.stats && metrics.length) {
         lines.push('', ru ? `[${s.stats}] Только изменившиеся показатели отношений взрослых персонажей.` : `[${s.stats}] Changed adult relationship scores only.`);
