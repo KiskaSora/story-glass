@@ -1429,3 +1429,14 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 
 /* Hide confirmed raw text even after the host strips the custom HTML tag. */
 #chat .mes .mes_text :is(.sg-source-hidden, [data-sg-raw-fragment].sg-source-hidden) { display:none !important; }
+
+/* Optional modules: readable structured details without widening mobile panels. */
+.sg-root .sg-module-section { min-width:0; max-width:100%; border-bottom:1px solid var(--sg-line); padding:3px 0; }
+.sg-root .sg-module-summary { display:flex; align-items:center; gap:7px; cursor:pointer; padding:6px 2px; min-width:0; list-style:none; color:var(--sg-accent); }
+.sg-root .sg-module-summary::-webkit-details-marker { display:none; }
+.sg-root .sg-module-summary::after { content:'+'; flex:none; }
+.sg-root .sg-module-section[open] > .sg-module-summary::after { content:'−'; }
+.sg-root .sg-module-entry { min-width:0; padding:5px 0; }
+.sg-root .sg-module-entry + .sg-module-entry { border-top:1px solid var(--sg-line); }
+.sg-root .sg-module-entry strong { color:var(--sg-accent); }
+.sg-root .sg-module-value { white-space:pre-wrap; overflow-wrap:break-word; word-break:normal; min-width:0; max-width:100%; }

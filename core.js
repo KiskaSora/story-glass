@@ -4,6 +4,7 @@ import { SGLibrary } from './library.js';
 import { fullPrompt } from './prompt.js';
 import { uniqueTransliterated } from './names.js';
 import { eventLine, advanceTimeline } from './relationships.js';
+import { stateKinds, stateLine, extraInstructions } from './modules.js';
 
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
@@ -229,6 +230,7 @@ const SGCore = (() => {
         const appearances = new Map();
         const scores = new Map();
         const relationships = new Map();
+        const moduleState = new Map(stateKinds.map(k=>[k,new Map()]));
         const history = [];
         const entries = [];
         const records = new Map();
@@ -323,7 +325,7 @@ const SGCore = (() => {
             }
             entry.external = parsed.external;
             externalBlocks += entry.external;
-            Object.assign(entry, { profiles: [], names: [], appearances: [], scores: [], relationships: [], historyStart: history.length });
+            Object.assign(entry, { profiles: [], names: [], appearances: [], scores: [], relationships: [], moduleKeys: Object.fromEntries(stateKinds.map(k=>[k,[]])), historyStart: history.length });
             const scenes = parsed.scenes.map(scene => ({
                 ...scene,
                 people: scene.people.map(person => ({ ...person, id: resolve(person.name, entry) })),
@@ -352,6 +354,16 @@ const SGCore = (() => {
                 const score = clamp(update.absolute ? update.value : previous + update.value, metric.min, metric.max);
                 push(scores, key, i, score, entry.scores);
             }
+            for (const kind of stateKinds) {
+                for (const line of parsed[kind] ?? []) {
+                    const state = stateLine(line);
+                    if (!state) continue;
+                    const id = resolve(state.owner, entry);
+                    const key = id || norm(state.owner);
+                    if (!key) continue;
+                    push(moduleState.get(kind),key,i,{owner:known.get(id)?.name || state.owner,value:state.value},entry.moduleKeys[kind]);
+                }
+            }
             for (const kind of ['events', 'chat', 'inventory', 'money', 'health']) {
                 for (const text of parsed[kind]) {
                     if (!history.slice(-5).some(item => item.kind === kind && item.text === text)) {
@@ -369,6 +381,16 @@ const SGCore = (() => {
                         const end = upperBound(timeline, i);
                         return timeline.slice(Math.max(0, end - 80), end).map(point => point.value);
                     },
+                },
+                moduleState(kind) {
+                    const map=moduleState.get(kind);
+                    if(!map)return [];
+                    const rows=[];
+                    for(const timeline of map.values()){
+                        const atIndex=upperBound(timeline,i)-1;
+                        if(atIndex>=0)rows.push({...timeline[atIndex].value,i:timeline[atIndex].i});
+                    }
+                    return rows;
                 },
                 get history() {
                     const end = upperBound(history, i);
@@ -396,7 +418,7 @@ const SGCore = (() => {
                 }
                 for (const key of entry.names)
                     names.delete(key);
-                for (const [timelines, keys] of [[appearances, entry.appearances], [scores, entry.scores], [relationships, entry.relationships]]) {
+                for (const [timelines, keys] of [[appearances, entry.appearances], [scores, entry.scores], [relationships, entry.relationships], ...stateKinds.map(k=>[moduleState.get(k),entry.moduleKeys[k]])]) {
                     for (const key of keys) {
                         const timeline = timelines.get(key);
                         timeline.pop();
@@ -518,11 +540,7 @@ const SGCore = (() => {
             if (main.length)
                 lines.push('Tracked characters: ' + main.join(', ') + '.');
         }
-        for (const [k, desc] of Object.entries({
-            thoughts: 'Relevant NPC thoughts only, never player thoughts.', events: 'New or changed events and plans.', chat: 'New messages or calls, with sender.', inventory: 'Changed inventory.', money: 'Changed funds.', health: 'Changed health state.'
-        }))
-            if (m[k])
-                lines.push('[' + s[k] + '] ' + desc + ' Omit if unchanged.');
+        lines.push(...extraInstructions(cfg));
         if (cfg.externalAffinity) lines.push('Love Score manages affinity; do not duplicate its score in Story Glass stats.');
         if (cfg.relationshipTimeline) lines.push('[REL] Only newly confirmed milestones with exact established dates: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores; omit when unchanged or unknown.');
         lines.push('Close with </' + cfg.tag + '>.');

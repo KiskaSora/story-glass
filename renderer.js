@@ -52,6 +52,7 @@ import { SGLibrary } from './library.js';
 import { SGProfiles } from './profiles.js';
 import { SGData } from './data.js';
 import { reconcileRaw } from './dom.js';
+import { stateKinds, stateLine } from './modules.js';
 import { injectPrompt } from './prompt.js';
 import { loveData, loveScore, isAffinity, storyDay, duration, labels as relationLabels, milestones } from './relationships.js';
 
@@ -166,9 +167,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return button;
     }
 
+    const extraGlyphs = {thoughts:'brain',inventory:'backpack',money:'wallet',health:'heart-pulse',graph:'chart-line'};
     function icon(k) {
         const n = E('span', 'sg-icon');
-        n.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[k] + '</svg>';
+        n.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (icons[k] || settingIcons[extraGlyphs[k]] || icons.more) + '</svg>';
         return n;
     }
 
@@ -969,7 +971,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             tabs.append(button);
         }
 
-        for (const [k, t, show] of [['scene', 'Одежда, позы и эмоции', cfg.modules.clothes || cfg.modules.pose || cfg.modules.mood], ['cast', 'Основные персонажи', true], ['events', 'События', cfg.modules.events], ['chat', 'Сообщения', cfg.modules.chat], ['more', 'Другие данные', true]])
+        for (const [k, t, show] of [['scene', 'Одежда, позы и эмоции', cfg.modules.clothes || cfg.modules.pose || cfg.modules.mood], ['cast', 'Основные персонажи', true], ['events', 'События', cfg.modules.events], ['chat', 'Сообщения', cfg.modules.chat], ['thoughts', 'Мысли NPC', cfg.modules.thoughts], ['more', 'Другие данные', true]])
             if (show) {
                 const b = ib(k, t, () => toggle(k));
                 b.dataset.sgTab = k;
@@ -992,7 +994,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         button.addEventListener('click', fn);
         if (iconName) {
             const glyph = E('span', 'lhc-icon');
-            glyph.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (legacyEyeIcons[iconName] || icons[iconName]) + '</svg>';
+            glyph.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (legacyEyeIcons[iconName] || icons[iconName] || settingIcons[extraGlyphs[iconName]] || icons.more) + '</svg>';
             button.append(glyph);
         }
         return button;
@@ -1164,6 +1166,35 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         showPanel();
     }
 
+    function renderModule(kind,s,panel,legacy=false,withHeading=true) {
+        const label=legacy?text=>E('div','lhc-sub',text):note;
+        if(withHeading)panel.append(legacy?E('div','lhc-heading',C.modules[kind]):heading(C.modules[kind]));
+        if(kind==='thoughts') {
+            for(const line of s.thoughts??[]) {
+                const parsed=stateLine(line);
+                const card=E('div','sg-module-entry');
+                if(parsed)card.append(E('strong','',parsed.owner),E('div','sg-module-value',parsed.value));
+                else card.append(E('div','sg-module-value',line));
+                panel.append(card);
+            }
+            if(!s.thoughts?.length)panel.append(label('В этом сообщении мыслей нет. Они появятся после сюжетной генерации.'));
+            return;
+        }
+        const rows=s.moduleState?.(kind)??[];
+        for(const data of rows) {
+            const card=E('div','sg-module-entry');
+            card.append(E('strong','',data.owner),E('div','sg-module-value',data.value));
+            panel.append(card);
+        }
+        // Older unstructured blocks are preserved as a recent log, never promoted to a balance.
+        const old=(s.history??[]).filter(x=>x.kind===kind&&!stateLine(x.text)).slice(-10).reverse();
+        if(old.length) {
+            panel.append(label('Прежние записи / изменения'));
+            for(const item of old)panel.append(E('div','sg-module-value',item.text));
+        }
+        if(!rows.length&&!old.length)panel.append(label('Нет данных. Появятся после того, как состояние будет установлено в сюжете.'));
+    }
+
     function renderDetails(v, panel, toggle, legacy = false) {
         const { s } = v;
         const section = legacy ? title => E('div', 'lhc-heading', title) : heading;
@@ -1207,13 +1238,32 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (!list.length)
                 panel.append(label('Нет записей.'));
         }
+        else if (v.tab === 'thoughts') {
+            if(cfg.modules.thoughts) renderModule('thoughts',s,panel,legacy);
+        }
         else if (v.tab === 'more') {
-            for (const k of ['thoughts', 'inventory', 'money', 'health'])
-                if (cfg.modules[k] && s[k].length) {
-                    panel.append(section(C.modules[k]));
-                    for (const x of s[k])
-                        panel.append(label(x));
+            for (const k of ['thoughts', ...stateKinds]) {
+                if(!cfg.modules[k] || k==='thoughts' && !legacy)continue;
+                const details=E('details','sg-module-section');
+                const summary=E('summary','sg-module-summary');
+                summary.append(icon(k),E('span','sg-grow',C.modules[k]));
+                details.append(summary);
+                renderModule(k,s,details,legacy,false);
+                panel.append(details);
+            }
+            if(cfg.modules.graph && cfg.modules.stats && !cfg.hideScores) {
+                const details=E('details','sg-module-section');
+                const summary=E('summary','sg-module-summary');
+                summary.append(icon('graph'),E('span','sg-grow','Графики показателей'));
+                details.append(summary);
+                const people=lastBuild.castFor();
+                for(const person of people)if(person.role!=='player'&&person.role!=='child') {
+                    details.append(section(person.name));
+                    for(const metric of cfg.metrics)details.append(metricBox(s,person,metric),graph(s,person,metric));
                 }
+                if(!people.length)details.append(label('Нет персонажей.'));
+                panel.append(details);
+            }
             const rawText = E('pre', 'sg-raw', s.rawBlocks.join('\n\n'));
             if (legacy) {
                 const button = legacyButton('Исходный инфоблок', () => {
@@ -1961,12 +2011,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 cfg.modules[key] = !cfg.modules[key];
                 button.setAttribute('aria-pressed', String(cfg.modules[key]));
                 save();
+                drawSettings();
             }, true);
             button.setAttribute('aria-pressed', String(cfg.modules[key]));
             button.append(settingsIcon('check'));
             grid.append(button);
         }
-        body.append(grid, settingHint('Переключатели меняют панель. Полный визуальный промпт всегда содержит сцену и полный наряд/позу; дополнительные разделы доступны в режиме «По модулям».'));
+        body.append(grid, settingHint('Мысли, деньги, инвентарь, здоровье, события и сообщения доступны в обоих шаблонах. Переключатели меняют панель и инструкцию модели; полный визуальный шаблон сохраняет полные сцену, наряды и позы. Мысли открываются отдельной кнопкой, остальные данные — через «…».'));
     }
 
 
@@ -2519,7 +2570,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 drawSettings();
             }));
         const ta = E('textarea');
-        ta.value = C.prompt(cfg);
+        ta.value = C.prompt(activePromptConfig());
         ta.readOnly = true;
         ta.setAttribute('aria-label', 'Текст промпта');
         const details = disclosure('Текст промпта', 'file-text', box => box.append(ta));
@@ -3066,6 +3117,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
     }
 
+    function activePromptConfig() { return externalMode()?{...cfg,externalAffinity:true,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg; }
+
     function clearInfoblockPrompt() {
         try { injectPrompt(ctx(), ''); }
         catch (error) { console.warn('[Story Glass prompt]', error); }
@@ -3081,8 +3134,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (stopped || !profileReady || chatKey !== key || keyFor(ctx()).chat !== key
                 || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) return;
             refreshLove();
-            const promptCfg=externalMode()?{...cfg,externalAffinity:true,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg;
-            injectPrompt(ctx(), C.prompt(promptCfg));
+            injectPrompt(ctx(), C.prompt(activePromptConfig()));
         } catch (error) {
             clearInfoblockPrompt();
             console.warn('[Story Glass prompt]', error);

@@ -1,3 +1,4 @@
+import { extraInstructions } from './modules.js';
 export function fullPrompt(cfg) {
     const ru = cfg.promptLanguage !== 'en';
     const s = cfg.sections, tag = cfg.tag;
@@ -48,9 +49,9 @@ export function fullPrompt(cfg) {
     }
     if (cfg.externalAffinity) lines.push(ru ? 'Симпатию считает Love Score. Не выводи её повторно в разделе показателей Story Glass.' : 'Love Score manages affinity. Do not duplicate its score in Story Glass stat updates.');
     if (cfg.relationshipTimeline) lines.push('', ru ? '[REL] Только новые подтверждённые в сюжете этапы отношений с {{user}} и точные установленные даты: Имя | met/together/engaged/married/breakup/unengaged/divorced | ДД.ММ.ГГГГ. met — первая встреча; together — взаимное начало отношений; engaged — помолвка; married — свадьба; breakup — расставание; unengaged — отмена помолвки; divorced — развод. Не выводи длительность, не определяй отношения по баллам, не выдумывай даты, пропусти при отсутствии изменений.' : '[REL] Newly confirmed milestones with {{user}} only: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. met = first meeting, together = mutually established relationship, engaged = engagement, married = wedding, breakup = separation, unengaged = cancelled engagement, divorced = divorce. Never infer romance from scores or invent dates. Omit when unchanged.');
-    lines.push('', ru ? `[${s.events}] Только новые, обновлённые или завершённые события, планы, приглашения и сообщения. Пропусти раздел, если изменений нет.` : `[${s.events}] New, updated or completed events, plans, invitations and messages only. Omit if unchanged.`,
+    lines.push('', ...extraInstructions(cfg),
         '',
-        ru ? `Всегда выводи полные [${s.world}] и [${s.people}] для внешней генерации изображений. Не используй частичные обновления нарядов, ссылки вроде «как раньше», внутренние мысли, статические описания внешности, историю отношений, вычисленные длительности или разметку интерфейса.` : `Always output complete [${s.world}] and [${s.people}] for external image generation. Do not use partial outfit updates, references such as "same as before", internal thoughts, static physical descriptions, relationship histories, calculated durations or interface markup.`,
+        ru ? `Всегда выводи полные [${s.world}] и [${s.people}] для внешней генерации изображений. Не используй частичные обновления нарядов, ссылки вроде «как раньше», статические описания внешности, историю отношений, вычисленные длительности или разметку интерфейса. В визуальных разделах не пиши внутренние мысли. Дополнительные секции выводи только если они включены.` : `Always output complete [${s.world}] and [${s.people}] for external image generation. Do not use partial outfit updates, references such as "same as before", static physical descriptions, relationship histories, calculated durations or interface markup. No internal thoughts in the visual sections. Output optional sections only when enabled.`,
         ru ? `Пиши содержимое инфоблока на русском. Закрывай блок тегом </${tag}>.` : `Write infoblock content in English. Close with </${tag}>.`);
     return lines.join('\n');
 }
