@@ -896,9 +896,49 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return r;
     }
 
+    // Keep scene descriptions complete in history and in the expandable detail.
+    function compactPersonRow(p, key, expanded) {
+        const prof = profile(p.id) || { name: p.name, color: cfg.accent };
+        const card = E('details', 'sg-scene-card');
+        card.dataset.sceneKey = key;
+        card.style.setProperty('--sg-pcolor', prof.color || cfg.accent);
+        card.open = expanded.has(key);
+        const summary = E('summary', 'sg-scene-summary');
+        const detail = E('div', 'sg-scene-preview');
+        detail.append(E('strong', '', prof.name || p.name));
+        if (cfg.modules.mood && p.mood) detail.append(E('div','sg-scene-mood sg-note',p.mood));
+        if (cfg.modules.clothes && p.clothes) detail.append(E('div','sg-scene-excerpt',p.clothes));
+        if (cfg.modules.pose && p.pose) detail.append(E('div','sg-scene-excerpt sg-note',p.pose));
+        const chevron = E('span', 'sg-scene-chevron');
+        chevron.setAttribute('aria-hidden','true');
+        chevron.append(settingsIcon('chevron-right'));
+        summary.append(avatar(prof),detail,chevron);
+        const full = E('div','sg-scene-full');
+        for (const [kind,label] of [['clothes','Одежда'],['pose','Поза и действия']]) {
+            if (!cfg.modules[kind]) continue;
+            const section=E('div','sg-scene-field');
+            section.append(E('div','sg-scene-field-label',label),E('div','sg-scene-field-value',p[kind] || '—'));
+            full.append(section);
+        }
+        if (cfg.modules.mood && !full.childElementCount) full.append(E('div','sg-scene-field-value',p.mood || '—'));
+        card.append(summary,full);
+        return card;
+    }
+
+    function rememberScene(v, container) {
+        const cards = container.querySelectorAll('.sg-scene-card');
+        if (!cards.length) return;
+        v.sceneExpanded ??= new Set();
+        for (const card of cards) {
+            if (card.open) v.sceneExpanded.add(card.dataset.sceneKey);
+            else v.sceneExpanded.delete(card.dataset.sceneKey);
+        }
+    }
+
     function render(v) {
         const { root, s } = v;
         skin(root);
+        rememberScene(v,root);
         releaseAvatars(root);
         root.replaceChildren();
         root.dataset.layout = cfg.layout;
@@ -1197,6 +1237,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function renderDetails(v, panel, toggle, legacy = false) {
         const { s } = v;
+        rememberScene(v,panel);
         const expandedModules = new Set(Array.from(panel.querySelectorAll('.sg-module-section[open]')).map(el=>el.dataset.module));
         if (['thoughts','events','chat'].includes(v.tab) && !cfg.modules[v.tab]) v.tab='';
         const section = legacy ? title => E('div', 'lhc-heading', title) : heading;
@@ -1212,12 +1253,15 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
         else if (v.tab === 'scene') {
             panel.append(heading('Текущая сцена'));
-            for (const sc of s.scenes) {
+            const expanded = v.sceneExpanded ??= new Set();
+            for (const [sceneIndex,sc] of s.scenes.entries()) {
                 if (s.scenes.length > 1)
                     panel.append(note(sc.world));
-                for (const p of sc.people) {
+                for (const [personIndex,p] of sc.people.entries()) {
                     const visibility = SGGroups.display(profile(p.id));
-                    if (visibility !== 'hidden' && visibility !== 'group') panel.append(personRow(p));
+                    if (visibility === 'hidden' || visibility === 'group') continue;
+                    const key = JSON.stringify([sceneIndex,p.id || p.name,personIndex]);
+                    panel.append(!legacy && cfg.compactScene ? compactPersonRow(p,key,expanded) : personRow(p));
                 }
                 for (const ex of sc.extra)
                     panel.append(note(ex));
@@ -1940,6 +1984,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 B('Акцент темы', () => change('accent', C.defaults().accent, true))),
             check('Размытие фона', cfg.blurEnabled, value => change('blurEnabled', value, true)),
             check('Компактный режим', cfg.compact, value => { change('compact', value); update(); }),
+            check('Сворачивать описания персонажей в сцене', cfg.compactScene, value => change('compactScene', value)),
             check('Скрыть цифры отношений', cfg.hideScores, value => { change('hideScores', value); update(); }));
     }
 

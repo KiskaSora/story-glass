@@ -2,7 +2,7 @@ const SGProfiles = (() => {
     const absent = Symbol('unchanged');
     const globalKey = 'global:defaults';
     const general = ['enabled', 'theme', 'avatarSize', 'opacity', 'blur', 'blurEnabled', 'renderDepth',
-        'radius', 'accent', 'compact', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'panelPosition', 'autoPrompt', 'promptLanguage', 'promptFormat', 'scoreSource', 'relationshipTimeline'];
+        'radius', 'accent', 'compact', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'panelPosition', 'autoPrompt', 'promptLanguage', 'promptFormat', 'scoreSource', 'relationshipTimeline', 'compactScene'];
     const collections = ['profiles', 'groups', 'metrics'];
     const plain = value => value && typeof value === 'object' && !Array.isArray(value);
     function own(object, key) { return Object.hasOwn(object ?? {}, key); }
