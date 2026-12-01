@@ -1457,7 +1457,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (record.type === 'attributes') {
                 // Ignore our own class additions and unrelated theme/host class changes.
                 if (cfg.hideRaw && widget && widget.target.contains(target)
-                    && target.localName.toLowerCase() === cfg.tag.toLowerCase()
+                    && (target.localName.toLowerCase() === cfg.tag.toLowerCase() || widget.hiddenNodes.includes(target))
                     && !target.classList.contains('sg-source-hidden')) needsFrame = true;
                 continue;
             }
@@ -1557,7 +1557,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     rendered++;
                 }
                 // The host can replace raw DOM while cached history and the panel stay unchanged.
-                reconcileRaw(widget, cfg.hideRaw, cfg.tag);
+                reconcileRaw(widget, cfg.hideRaw, cfg.tag, state.rawBlocks);
             }
             notePass(batch, host.performance.now() - start, rendered, visited);
             if (refreshPeople) {

@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Raw block fallback</title>
+<link rel="stylesheet" href="../style.css">
+<div id="chat"><div class="mes"><div class="mes_text" id="target"></div></div></div><pre id="result"></pre>
+<script type="module">
+import {reconcileRaw} from '../dom.js';
+const target=document.querySelector('#target'), result=document.querySelector('#result');
+const body='[В] 15.10.2005 | 06:18 | дождь | Танзаку\n[С]\nItachi Uchiha | спокоен | плащ | стоит';
+const raw='<infoblock>'+body+'</infoblock>';
+const widget={target,root:document.createElement('div'),hiddenNodes:[]};
+widget.root.className='sg-root';
+let checks=0;
+function check(condition,label){if(!condition)throw Error(label);checks++;}
+function mount(html){reconcileRaw(widget,false,'infoblock');target.innerHTML=html;target.append(widget.root);}
+function hide(){reconcileRaw(widget,true,'infoblock',[raw]);}
+mount('<p id="story">Сюжетный текст</p><p>[В] 15.10.2005 | 06:18 | дождь | Танзаку</p><p>[С]<br><strong>Itachi Uchiha</strong> | спокоен | плащ | стоит</p>');
+const text=target.textContent;
+hide();check(target.querySelectorAll('p.sg-source-hidden').length===2,'stripped paragraphs');check(!target.querySelector('#story').classList.contains('sg-source-hidden'),'story kept');check(target.textContent===text,'text unchanged');
+const watcher=new MutationObserver(()=>{});watcher.observe(target,{subtree:true,childList:true,attributes:true,characterData:true});hide();check(watcher.takeRecords().length===0,'idempotent');watcher.disconnect();
+reconcileRaw(widget,false,'infoblock');check(!target.querySelector('.sg-source-hidden'),'restore classes');check(!target.querySelector('[data-sg-raw-fragment]'),'restore fragments');check(target.textContent===text,'restore text');
+mount('<p>Before '+body+' after</p>');hide();check(!target.querySelector('p').classList.contains('sg-source-hidden'),'partial paragraph');check(target.querySelector('[data-sg-raw-fragment]').textContent===body,'partial exact');
+mount('<p>'+body+'</p><p>'+body+'</p>');hide();check(!target.querySelector('.sg-source-hidden'),'ambiguous safe');
+mount('<infoblock>'+body+'</infoblock>');hide();check(target.querySelector('infoblock').classList.contains('sg-source-hidden'),'native');
+mount('<p>'+body+'</p>');hide();const replacement=document.createElement('p');replacement.textContent=body;target.querySelector('p').replaceWith(replacement);hide();check(replacement.classList.contains('sg-source-hidden'),'replacement');
+result.textContent=checks+' checks passed';
+</script>

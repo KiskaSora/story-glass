@@ -1426,3 +1426,6 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 .sg-root .sg-relationship-timeline { display:flex; flex-direction:column; gap:2px; min-width:0; max-width:100%; margin-top:3px; text-align:left; }
 .sg-root .sg-timeline-line { font-size:11px; color:var(--sg-muted); overflow-wrap:break-word; white-space:normal; }
 .sg-root .sg-score-source { font-size:10px; color:var(--sg-muted); }
+
+/* Hide confirmed raw text even after the host strips the custom HTML tag. */
+#chat .mes .mes_text :is(.sg-source-hidden, [data-sg-raw-fragment].sg-source-hidden) { display:none !important; }
