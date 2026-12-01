@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Story Glass optional modules</title><pre id="result">Running…</pre>
+<script type="module">
+import { SGCore as C } from '../core.js';
+const keys=['thoughts','events','chat','inventory','money','health'];
+let n=0;
+function check(v,msg){if(!v)throw Error(msg);n++;}
+for(const format of ['full','modules'])for(const lang of ['ru','en']){
+ const cfg=C.validate({promptFormat:format,promptLanguage:lang,modules:Object.fromEntries(keys.map(k=>[k,true]))});
+ const prompt=C.prompt(cfg);
+ for(const k of keys)check(prompt.includes('['+cfg.sections[k]+']'),format+lang+k);
+ for(const k of keys)check(!C.prompt({...cfg,modules:{...cfg.modules,[k]:false}}).includes('['+cfg.sections[k]+']'),'off '+k);
+ check(prompt.includes('{{user}}'),'player');
+}
+const cfg=C.validate(),seed=[{id:'itachi',name:'Itachi Uchiha',aliases:[],role:'main',pin:true}];
+const msg=body=>({mes:'<infoblock>\n[В] 15.10.2005 | 12:00 | ясно | дом\n[С]\nItachi Uchiha | спокойно | плащ | стоит\n'+body+'\n</infoblock>'});
+const chat=[msg('[Д]\nItachi Uchiha | 1500 рё\n[ИНВ]\nItachi Uchiha | плащ, 2 куная\n[З]\nItachi Uchiha | травма руки\n[О]\nItachi Uchiha | Не стоит спешить.'),msg('[Д]\nИтачи Учиха | 1200 рё\n[М]\nA → B | привет'),msg('[И]\nПоход на рынок')];
+const h=C.createHistory(cfg,m=>C.parse(m.mes,cfg),seed);h.sync(chat,new Set(),true);
+const last=h.latestRecord();
+check(last.moduleState('money').length===1,'alias one wallet');
+check(last.moduleState('money')[0].value==='1200 рё','money carry');
+check(last.moduleState('inventory')[0].value.includes('2 куная'),'inventory carry');
+check(last.moduleState('health')[0].value==='травма руки','health carry');
+check(last.thoughts.length===0,'thoughts current only');
+check(h.records.get(0).thoughts.length===1,'thoughts first');
+check(h.records.get(0).moduleState('money')[0].value==='1500 рё','historical balance');
+check(last.history.some(x=>x.kind==='chat'),'chat history');
+chat[1]=msg('[Д]\nItachi Uchiha | 900 рё');h.sync(chat,new Set([1]),true);
+check(h.latestRecord().moduleState('money')[0].value==='900 рё','swipe');
+chat.splice(1,2);h.sync(chat,new Set(),true);
+check(h.latestRecord().moduleState('money')[0].value==='1500 рё','delete rollback');
+document.querySelector('#result').textContent=n+' checks passed';
+</script>

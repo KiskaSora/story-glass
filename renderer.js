@@ -1197,6 +1197,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function renderDetails(v, panel, toggle, legacy = false) {
         const { s } = v;
+        const expandedModules = new Set(Array.from(panel.querySelectorAll('.sg-module-section[open]')).map(el=>el.dataset.module));
+        if (['thoughts','events','chat'].includes(v.tab) && !cfg.modules[v.tab]) v.tab='';
         const section = legacy ? title => E('div', 'lhc-heading', title) : heading;
         const label = legacy ? text => E('div', 'lhc-sub', text) : note;
         releaseAvatars(panel);
@@ -1245,6 +1247,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             for (const k of ['thoughts', ...stateKinds]) {
                 if(!cfg.modules[k] || k==='thoughts' && !legacy)continue;
                 const details=E('details','sg-module-section');
+                details.dataset.module=k;
+                details.open=expandedModules.has(k);
                 const summary=E('summary','sg-module-summary');
                 summary.append(icon(k),E('span','sg-grow',C.modules[k]));
                 details.append(summary);
@@ -1253,6 +1257,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }
             if(cfg.modules.graph && cfg.modules.stats && !cfg.hideScores) {
                 const details=E('details','sg-module-section');
+                details.dataset.module='graph';
+                details.open=expandedModules.has('graph');
                 const summary=E('summary','sg-module-summary');
                 summary.append(icon('graph'),E('span','sg-grow','Графики показателей'));
                 details.append(summary);
