@@ -3,6 +3,7 @@ import { SGGroups } from './groups.js';
 import { SGLibrary } from './library.js';
 import { fullPrompt } from './prompt.js';
 import { uniqueTransliterated } from './names.js';
+import { eventLine, advanceTimeline } from './relationships.js';
 
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
@@ -11,7 +12,7 @@ const SGCore = (() => {
     };
     const sections = { world: 'В', people: 'С', stats: 'Р', thoughts: 'О', events: 'И', chat: 'М', inventory: 'ИНВ', money: 'Д', health: 'З' };
     const aliases = {
-        world: ['В', 'W', 'WORLD'], people: ['С', 'C', 'CHARACTERS', 'SCENE'], stats: ['Р', 'R', 'STATS'], thoughts: ['О', 'O', 'THOUGHTS'], events: ['И', 'I', 'EVENTS'], chat: ['М', 'M', 'CHAT'], inventory: ['ИНВ', 'INV', 'INVENTORY'], money: ['Д', 'MONEY'], health: ['З', 'HEALTH']
+        world: ['В', 'W', 'WORLD'], people: ['С', 'C', 'CHARACTERS', 'SCENE'], stats: ['Р', 'R', 'STATS'], thoughts: ['О', 'O', 'THOUGHTS'], events: ['И', 'I', 'EVENTS'], chat: ['М', 'M', 'CHAT'], inventory: ['ИНВ', 'INV', 'INVENTORY'], money: ['Д', 'MONEY'], health: ['З', 'HEALTH'], relationshipEvents: ['REL']
     };
     const norm = s => String(s ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
     const cleanName = s => String(s ?? '').replace(/^[\s♂♀️]+/u, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
@@ -19,6 +20,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
+        scoreSource: 'auto', relationshipTimeline: true,
         panelPosition: 'bottom', promptLanguage: 'ru', autoPrompt: true, promptFormat: 'full',
         enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
@@ -28,9 +30,10 @@ const SGCore = (() => {
             raw = {};
         const d = defaults();
         const out = { ...d };
-        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt'])
+        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt', 'relationshipTimeline'])
             if (typeof raw[k] === 'boolean')
                 out[k] = raw[k];
+        out.scoreSource = ['auto','love','local'].includes(raw.scoreSource) ? raw.scoreSource : 'auto';
         out.promptLanguage = raw.promptLanguage === 'en' ? 'en' : 'ru';
         out.promptFormat = raw.promptFormat === 'modules' ? 'modules' : 'full';
         out.title = str(raw.title || d.title, 80);
@@ -135,7 +138,7 @@ const SGCore = (() => {
         }
         if (!blocks.length)
             return null;
-        const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], unknown: [] };
+        const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], relationshipEvents: [], unknown: [] };
         let section = '', scene = null;
         const newScene = () => {
             scene = { world: '', extra: [], people: [] };
@@ -225,6 +228,7 @@ const SGCore = (() => {
         const metrics = new Map();
         const appearances = new Map();
         const scores = new Map();
+        const relationships = new Map();
         const history = [];
         const entries = [];
         const records = new Map();
@@ -319,7 +323,7 @@ const SGCore = (() => {
             }
             entry.external = parsed.external;
             externalBlocks += entry.external;
-            Object.assign(entry, { profiles: [], names: [], appearances: [], scores: [], historyStart: history.length });
+            Object.assign(entry, { profiles: [], names: [], appearances: [], scores: [], relationships: [], historyStart: history.length });
             const scenes = parsed.scenes.map(scene => ({
                 ...scene,
                 people: scene.people.map(person => ({ ...person, id: resolve(person.name, entry) })),
@@ -329,6 +333,14 @@ const SGCore = (() => {
                     if (person.id)
                         push(appearances, person.id, i, { ...person, world: scene.world }, entry.appearances);
                 }
+            }
+            for (const line of parsed.relationshipEvents ?? []) {
+                const event = eventLine(line);
+                if (!event) continue;
+                const id = resolve(event.name, entry), person = known.get(id);
+                if (!id || !person || person.role === 'player' || person.role === 'child') continue;
+                const previous = relationships.get(id)?.at(-1)?.value ?? {};
+                push(relationships, id, i, advanceTimeline(previous,event), entry.relationships);
             }
             for (const update of parsed.updates) {
                 const id = resolve(update.name, entry);
@@ -348,7 +360,7 @@ const SGCore = (() => {
                 }
             }
             records.set(i, {
-                ...parsed, scenes, last: at(appearances, i), scores: at(scores, i),
+                ...parsed, scenes, last: at(appearances, i), scores: at(scores, i), relationships: at(relationships,i),
                 series: {
                     get(key) {
                         const timeline = scores.get(key);
@@ -384,7 +396,7 @@ const SGCore = (() => {
                 }
                 for (const key of entry.names)
                     names.delete(key);
-                for (const [timelines, keys] of [[appearances, entry.appearances], [scores, entry.scores]]) {
+                for (const [timelines, keys] of [[appearances, entry.appearances], [scores, entry.scores], [relationships, entry.relationships]]) {
                     for (const key of keys) {
                         const timeline = timelines.get(key);
                         timeline.pop();
@@ -490,6 +502,7 @@ const SGCore = (() => {
 
     function prompt(cfg) {
         if (cfg.promptFormat !== 'modules') return fullPrompt(cfg);
+        // Module mode retains its original sections; append optional milestone instructions below.
         const s = cfg.sections, m = cfg.modules, lines = ['After each narrative reply append <' + cfg.tag + '>. Use ' + (cfg.promptLanguage === 'en' ? 'English' : 'Russian') + ' content and the exact section markers. Do not output interface markup.'];
         const w = [m.date ? 'DD.MM.YYYY (weekday)' : null, m.time ? 'HH:MM' : null, m.weather ? 'temperature, weather' : null, m.place ? 'precise location' : null];
         if (w.some(Boolean))
@@ -509,6 +522,7 @@ const SGCore = (() => {
         }))
             if (m[k])
                 lines.push('[' + s[k] + '] ' + desc + ' Omit if unchanged.');
+        if (cfg.relationshipTimeline) lines.push('[REL] Only newly confirmed milestones with exact established dates: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores; omit when unchanged or unknown.');
         lines.push('Close with </' + cfg.tag + '>.');
         return lines.join('\n');
     }

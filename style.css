@@ -1422,3 +1422,7 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 .sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-themes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 72px), 1fr)); }
 .sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-marker-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr)); }
 .sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-sliders { grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); }
+
+.sg-root .sg-relationship-timeline { display:flex; flex-direction:column; gap:2px; min-width:0; max-width:100%; margin-top:3px; text-align:left; }
+.sg-root .sg-timeline-line { font-size:11px; color:var(--sg-muted); overflow-wrap:break-word; white-space:normal; }
+.sg-root .sg-score-source { font-size:10px; color:var(--sg-muted); }

@@ -53,6 +53,7 @@ import { SGProfiles } from './profiles.js';
 import { SGData } from './data.js';
 import { reconcileRaw } from './dom.js';
 import { injectPrompt } from './prompt.js';
+import { loveData, loveScore, isAffinity, storyDay, duration, labels as relationLabels, milestones } from './relationships.js';
 
 function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const doc = host.document;
@@ -178,6 +179,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return b;
     }
     let style = null;
+    let liveLove = null, loveSignature = '', latestRecord = null, loveTimer = null;
     let chatMountObserver = null;
     let chatData = null;
     let checkOrder = true;
@@ -803,16 +805,52 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
     }
 
+    function externalMode() {
+        return cfg.scoreSource === 'love' || cfg.scoreSource === 'auto' && Boolean(liveLove);
+    }
+
+    function metricValue(s,p,m) {
+        if (externalMode() && isAffinity(m)) {
+            const score = s === latestRecord ? loveScore(ctx(),p,liveLove) : null;
+            return score ? {...score, external:true} : {value:null, external:true};
+        }
+        return {value:s.scores.get(p.id + '\\u0000' + m.id) ?? m.initial,min:m.min,max:m.max,external:false};
+    }
+
+    function manualDates(person) {
+        const c = ctx();
+        const all = c?.chatMetadata?.storyGlassTimeline;
+        return all && Object.hasOwn(all,person.id) ? all[person.id] : {};
+    }
+
+    function timelineRows(s,p) {
+        if (!cfg.relationshipTimeline || p.role==='player' || p.role==='child') return null;
+        const world = s.scenes.find(scene=>scene.people.some(x=>x.id===p.id))?.world ?? s.scenes.at(-1)?.world;
+        const current = C.worldParts(world).date;
+        const dates = {...s.relationships?.get(p.id),...manualDates(p)};
+        const rows = E('div','sg-relationship-timeline');
+        for (const k of milestones) {
+            const elapsed=duration(dates[k],current);
+            if(elapsed) {
+                const line=E('div','sg-timeline-line',relationLabels[k]+' · '+elapsed);
+                line.title=dates[k];
+                rows.append(line);
+            }
+        }
+        return rows.childElementCount ? rows : null;
+    }
+
     function metricBox(s, p, m, short = false) {
-        const key = p.id + '\u0000' + m.id, val = s.scores.get(key) ?? m.initial;
+        const value = metricValue(s,p,m), val = value.value;
         const b = E('div', 'sg-score');
         b.style.setProperty('--sg-pcolor', m.color);
         if (!short)
             b.append(E('span', '', m.name + ' · '));
-        b.append(doc.createTextNode((m.style === 'hearts' ? '♡ ' : '') + val));
-        if (!short && m.style !== 'number') {
+        b.append(doc.createTextNode((m.style === 'hearts' ? '♡ ' : '') + (val ?? '—')));
+        if(value.external) { b.title='Love Score · '+(val===null?'Историческое значение недоступно или персонаж не сопоставлен':'Текущий показатель'); if(!short && val!==null) b.append(E('span','sg-score-source',' · Love Score')); }
+        if (!short && m.style !== 'number' && val !== null) {
             const bar = E('div', 'sg-bar'), fill = E('i');
-            fill.style.width = (100 * (val - m.min) / (m.max - m.min)) + '%';
+            fill.style.width = (Math.max(0,Math.min(100,100 * (val - value.min) / (value.max - value.min)))) + '%';
             fill.style.background = m.color;
             bar.append(fill);
             b.append(bar);
@@ -821,6 +859,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function graph(s, p, m) {
+        if(externalMode() && isAffinity(m)) return note('История баллов доступна в Love Score.');
         const a = s.series.get(p.id + '\u0000' + m.id) || [];
         if (a.length < 2)
             return note('График появится после двух изменений.');
@@ -912,6 +951,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                             detail.append(metricBox(s, p, metric, !solo));
                     }
                 }
+                if(solo) { const timeline=timelineRows(s,p); if(timeline) detail.append(timeline); }
                 cs.append(b);
             }
             root.append(cs);
@@ -1095,10 +1135,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 button.append(marker);
             }
             if (cfg.modules.stats && !cfg.hideScores && metric && person.role !== 'child' && person.role !== 'player') {
-                const score = s.scores.get(person.id + '\u0000' + metric.id);
+                const external = metricValue(s,person,metric);
+                const score = external.external ? external.value : s.scores.get(person.id + '\u0000' + metric.id);
                 if (person.role === 'main' || person.pin || score !== undefined) {
-                    const value = score ?? metric.initial;
-                    const text = (metric.style === 'hearts' ? '♡ ' : '') + (value > 0 ? '+' : '') + value;
+                    const value = external.external ? score : score ?? metric.initial;
+                    const text = (metric.style === 'hearts' ? '♡ ' : '') + (value > 0 ? '+' : '') + (value ?? '—');
                     const label = E('span', 'lhc-score', text);
                     label.style.setProperty('--sg-pcolor', person.color);
                     button.append(label);
@@ -1242,6 +1283,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 if (cfg.modules.graph) panel.append(graph(state, person, metric));
             }
         }
+        const timeline=timelineRows(state,person); if(timeline) panel.append(timeline);
         const present = state.scenes.flatMap(scene => scene.people).filter(item => item.id === person.id);
         if (present.length) present.forEach(item => panel.append(renderRow(item)));
         else if (state.last.has(person.id)) panel.append(renderRow(state.last.get(person.id), true));
@@ -1454,6 +1496,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 observeNativeAvatars(chat);
             }
             if (!load(c)) return;
+            refreshLove(c);
             if (!cfg.enabled) {
                 clear();
                 checkOrder = true;
@@ -1471,6 +1514,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             }
 
             const { records, known } = lastBuild;
+            const previousLatest=latestRecord;
+            latestRecord=records.get(Array.from(records.keys()).at(-1)) ?? null;
+            if(previousLatest!==latestRecord) revision++;
             const cutoff = lastBuild.oldestPost(cfg.renderDepth);
             const validTargets = new Map();
             let visited = 0;
@@ -1523,6 +1569,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
     }
 
+
+    function refreshLove(c=ctx()) {
+        const data = loveData(c);
+        const signature = JSON.stringify([c?.chatId, data?.score, data?.maxScore, (data?.groupNpcs??[]).map(n=>[n.id,n.name,n.nameEn,n.avatar,n.score,n.maxScore]),Boolean(data)]);
+        liveLove=data;
+        if(signature!==loveSignature) { loveSignature=signature; if(cfg.scoreSource!=='local') { revision++; return true; } }
+        return false;
+    }
 
     function schedule() {
         if (!stopped && frame === null)
@@ -1839,6 +1893,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             select('Режим панели', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], value => change('mode', value)),
             disclosure('Модули', 'layout-grid', moduleSettings),
             disclosure('Показатели', 'chart-no-axes-combined', metricsSettings),
+            disclosure('Отношения и даты', 'calendar-days', relationshipSettings),
             disclosure('Производительность', 'zap', panel => {
                 const depth = field('Глубина отрисовки, постов', cfg.renderDepth, value => change('renderDepth', value), 'number');
                 depth.lastElementChild.min = '0';
@@ -1852,6 +1907,38 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             disclosure('Хранилище', 'database', dataManager),
             disclosure('Импорт и экспорт', 'archive', dataSettings),
         );
+    }
+
+    function relationshipSettings(body) {
+        body.append(select('Источник симпатии',cfg.scoreSource,[['auto','Автоматически'],['love','Love Score'],['local','Story Glass']],v=>change('scoreSource',v,true)),
+            note(liveLove?'Love Score: данные текущего чата найдены.':'Love Score: нет данных текущего чата.'),
+            check('Хронология отношений',cfg.relationshipTimeline,v=>change('relationshipTimeline',v,true)),
+            note('Даты привязаны к текущему чату. Сюжетная дата используется для расчёта дней. Пустое поле = скрыть дату; сброс возвращает автоматические события.'));
+        const people=[...lastBuild.known.values()].filter(p=>p.role!=='player'&&p.role!=='child');
+        if(!people.length) return body.append(note('Сначала откройте чат с персонажем.'));
+        for(const p of people) body.append(disclosure(p.name,'calendar-days',panel=>{
+            const automatic=latestRecord?.relationships?.get(p.id)??{};
+            const manual=manualDates(p);
+            const draft={...automatic,...manual};
+            const controls=[];
+            for(const k of milestones){
+                const control=field(relationLabels[k]+' (ДД.ММ.ГГГГ)',draft[k]??'',v=>draft[k]=v);
+                control.lastElementChild.addEventListener('input',e=>draft[k]=e.target.value);
+                controls.push(control);panel.append(control);
+            }
+            const persist=async(reset)=>{
+                const c=ctx(), key=keyFor(c).chat;
+                if(!c?.chatMetadata||key!==chatKey||typeof c.saveMetadata!=='function')return showStatus('Сохранение метаданных чата недоступно.','error');
+                for(const k of milestones)if(!reset&&draft[k]&&storyDay(draft[k])===null)return showStatus('Проверьте формат дат: ДД.ММ.ГГГГ.','error');
+                const old=c.chatMetadata.storyGlassTimeline;
+                const next={...old};
+                if(reset)delete next[p.id];else Object.defineProperty(next,p.id,{value:Object.fromEntries(milestones.map(k=>[k,draft[k]?.trim()??''])),enumerable:true,configurable:true,writable:true});
+                c.chatMetadata.storyGlassTimeline=next;
+                try {await c.saveMetadata();if(keyFor(ctx()).chat===key){revision++;schedule();drawSettings();}}
+                catch(error){if(keyFor(ctx()).chat===key)c.chatMetadata.storyGlassTimeline=old;showStatus('Не удалось сохранить даты.','error');}
+            };
+            panel.append(row(B('Сохранить даты',()=>persist(false)),B('Автоматические даты',()=>persist(true))));
+        },'timeline-'+p.id));
     }
 
     function moduleSettings(body) {
@@ -2986,7 +3073,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (!load(c)) await profileLoad;
             if (stopped || !profileReady || chatKey !== key || keyFor(ctx()).chat !== key
                 || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) return;
-            injectPrompt(ctx(), C.prompt(cfg));
+            refreshLove();
+            const promptCfg=externalMode()?{...cfg,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg;
+            injectPrompt(ctx(), C.prompt(promptCfg));
         } catch (error) {
             clearInfoblockPrompt();
             console.warn('[Story Glass prompt]', error);
@@ -3108,6 +3197,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (stopped)
             return;
         stopped = true;
+        if(loveTimer!==null) host.clearInterval(loveTimer);
         clearInfoblockPrompt();
         if (frame !== null)
             host.cancelAnimationFrame(frame);
@@ -3187,6 +3277,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             if (doc.getElementById('chat') !== area) schedule();
         });
         chatMountObserver.observe(doc.documentElement, { childList: true, subtree: true });
+        loveTimer=host.setInterval(()=>{if(!stopped&&!doc.hidden&&refreshLove())schedule();},1200);
         schedule();
     }
     catch (error) {
