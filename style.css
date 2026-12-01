@@ -1135,3 +1135,138 @@
 .sg-ui-content[data-tab=settings] .sg-diagnostics dd { text-align: end; }
 .sg-ui-content[data-tab=settings] :is(input, select, label), .sg-ui-content[data-tab=look] :is(input, select, label) { min-width: 0; }
 .sg-ui-content[data-tab=settings] input[type=file] { overflow: hidden; }
+
+/* SG-001: scope the display-only marker to chat messages, not stored history. */
+#chat .mes .mes_text .sg-source-hidden { display: none !important; }
+
+/* SG-002–004: standard panel only; legacy Little Hearts Club keeps its layout. */
+.sg-root[data-layout=standard] {
+    display: block;
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    word-break: normal;
+    overflow-wrap: break-word;
+}
+.sg-root[data-layout=standard] *,
+.sg-root[data-layout=standard] *::before,
+.sg-root[data-layout=standard] *::after { box-sizing: border-box; }
+.sg-root[data-layout=standard] .sg-footer {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+.sg-root[data-layout=standard] .sg-location {
+    flex: 1 1 12em;
+    min-width: min(100%, 12em);
+    max-width: 100%;
+    margin: 0;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+}
+.sg-root[data-layout=standard] .sg-footer .sg-tabs {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 100%;
+    width: auto;
+    gap: 2px;
+    margin-inline-start: auto;
+}
+.sg-root[data-layout=standard] .sg-footer .sg-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: auto !important;
+    max-width: 100%;
+    min-width: 32px !important;
+    min-height: 32px;
+    margin: 0 !important;
+    padding: 3px 5px !important;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+}
+.sg-root[data-layout=standard] .sg-footer .sg-family-button {
+    flex: 0 1 auto;
+    text-align: center;
+}
+.sg-root[data-layout=standard] .sg-footer .sg-icon {
+    display: inline-flex;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+}
+.sg-root[data-layout=standard] .sg-footer .sg-icon svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    max-width: none;
+    flex-shrink: 0;
+}
+.sg-root[data-layout=standard] .sg-cast-solo {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+}
+.sg-root[data-layout=standard] .sg-cast-solo .sg-char {
+    flex: 1 1 100%;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    margin: 0 !important;
+    padding: 5px 7px !important;
+    text-align: left;
+}
+.sg-root[data-layout=standard] .sg-cast-solo .sg-avatar {
+    flex: 0 0 var(--sg-avatar);
+    width: var(--sg-avatar);
+    height: var(--sg-avatar);
+    max-width: none;
+    margin: 0;
+    object-fit: cover;
+}
+.sg-root[data-layout=standard] .sg-solo-detail {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left;
+}
+.sg-root[data-layout=standard] .sg-solo-detail .sg-name,
+.sg-root[data-layout=standard] .sg-solo-detail .sg-score {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+}
+.sg-root[data-layout=standard] .sg-solo-detail .sg-name {
+    font-size: 1em;
+    font-weight: 600;
+}
+@media (pointer: coarse), (max-width: 600px) {
+    .sg-root[data-layout=standard] .sg-footer .sg-btn {
+        min-width: 44px !important;
+        min-height: 44px;
+    }
+}

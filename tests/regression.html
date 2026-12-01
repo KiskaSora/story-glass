@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story Glass SG-001–004 regression fixture</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+body { font: 16px system-ui; margin: 12px; }
+.fixture { max-width: 100%; margin-bottom: 12px; outline: 1px dashed #888; }
+.hostile .mes_text button { width: 100%; min-width: 90px; margin: 9px; word-break: break-all; }
+.hostile .mes_text img { max-width: 25px; }
+</style>
+<h1>Story Glass regression fixture</h1><pre id="result">Running…</pre><div id="chat" class="hostile"></div>
+<script type="module">
+import { reconcileRaw } from '../dom.js';
+const results = [], check = (condition, label) => results.push([!!condition, label]);
+const chat = document.querySelector('#chat');
+const msg = document.createElement('div'); msg.className = 'mes';
+msg.innerHTML = '<div class="mes_text"><p>Story text</p><infoblock>Original text</infoblock><div class="sg-root"></div></div>';
+chat.append(msg);
+const target = msg.querySelector('.mes_text'), root = target.querySelector('.sg-root');
+const widget = { target, root, hiddenNodes: [] };
+const raw = target.querySelector('infoblock');
+reconcileRaw(widget, true, 'infoblock');
+check(getComputedStyle(raw).display === 'none', 'SG-001 initial hide');
+check(raw.textContent === 'Original text', 'SG-001 unchanged source');
+const watcher = new MutationObserver(() => {}); watcher.observe(raw, { attributes: true });
+reconcileRaw(widget, true, 'infoblock');
+check(watcher.takeRecords().length === 0, 'SG-001 idempotent'); watcher.disconnect();
+const fresh = raw.cloneNode(true); fresh.className = ''; raw.replaceWith(fresh);
+reconcileRaw(widget, true, 'infoblock');
+check(getComputedStyle(fresh).display === 'none' && !raw.classList.contains('sg-source-hidden'), 'SG-001 replacement');
+fresh.classList.remove('sg-source-hidden'); reconcileRaw(widget, true, 'infoblock');
+check(getComputedStyle(fresh).display === 'none', 'SG-001 class restored');
+reconcileRaw(widget, false, 'infoblock');
+check(getComputedStyle(fresh).display !== 'none', 'SG-001 show/cleanup');
+msg.remove();
+for (const width of [240, 280, 320, 360, 480]) for (const font of [11, 13, 18, 22]) for (const zoom of [1, 1.25, 1.5]) {
+    const fixture = document.createElement('div'); fixture.className = 'fixture mes'; fixture.style.width = width + 'px';
+    fixture.innerHTML = '<div class="mes_text"><div class="sg-root" data-layout="standard" data-compact="true"><div class="sg-cast sg-cast-solo"><button class="sg-btn sg-char"><span class="sg-avatar">S</span><span class="sg-solo-detail"><span class="sg-name">Сорвиенна Аккапеллис</span><span class="sg-score">Симпатия · ♡ 42</span></span></button></div><div class="sg-row sg-footer"><div class="sg-grow sg-note sg-location">Старинная библиотека северного крыла</div><div class="sg-row sg-tabs">' + '<button class="sg-btn"><span class="sg-icon">◆</span></button>'.repeat(5) + '</div></div></div></div>';
+    chat.append(fixture);
+    const panel = fixture.querySelector('.sg-root'), loc = fixture.querySelector('.sg-location'), tabs = fixture.querySelector('.sg-tabs');
+    panel.style.fontSize = font + 'px'; loc.style.fontSize = font + 'px'; panel.style.zoom = zoom;
+    const rect = panel.getBoundingClientRect(), l = loc.getBoundingClientRect(), t = tabs.getBoundingClientRect();
+    const label = width + 'px / ' + font + 'px / zoom ' + zoom;
+    check(panel.scrollWidth <= panel.clientWidth + 1, 'SG-002 no horizontal overflow ' + label);
+    check(t.top >= l.bottom - 1 || l.width >= Math.min(12 * font * zoom, panel.clientWidth * zoom - 24 * zoom) - 2, 'SG-002 readable location ' + label);
+    const avatar = fixture.querySelector('.sg-avatar').getBoundingClientRect(), detail = fixture.querySelector('.sg-solo-detail').getBoundingClientRect();
+    check(detail.left >= avatar.right - 1 && detail.right <= rect.right + 1, 'SG-003 horizontal solo ' + label);
+    fixture.remove();
+}
+document.querySelector('#result').textContent = results.filter(x => x[0]).length + '/' + results.length + ' passed\n' + results.filter(x => !x[0]).map(x => x[1]).join('\n');
+document.body.dataset.failures = String(results.filter(x => !x[0]).length);
+</script>
+</html>

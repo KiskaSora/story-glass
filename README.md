@@ -1,4 +1,4 @@
-# Story Glass v0.6.2
+# Story Glass v0.6.3
 
 ## Установка
 
@@ -58,3 +58,11 @@ Story Glass использует идентификатор группы или 
 - [UI-расширения SillyTavern](https://docs.sillytavern.app/for-contributors/writing-extensions/)
 - [Штатный API файлов изображений SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/images.js)
 - [Штатное сохранение настроек SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js)
+
+
+### 0.6.3 — SG-001–004
+
+- Повторное скрытие исходных блоков независимо от перерисовки панели; история сообщений не меняется.
+- Нижняя строка стандартной панели переносит кнопки по ширине контейнера.
+- Один персонаж отображается компактно: аватар слева, имя и показатели справа; Little Hearts Club не меняется.
+- Проверочный стенд: `tests/regression.html` (открыть через локальный HTTP-сервер из корня репозитория). Реальные события SillyTavern, сторонние темы и свайпы проверяются дополнительно в приложении.

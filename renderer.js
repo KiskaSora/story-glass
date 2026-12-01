@@ -51,6 +51,7 @@ import { SGGroups } from './groups.js';
 import { SGLibrary } from './library.js';
 import { SGProfiles } from './profiles.js';
 import { SGData } from './data.js';
+import { reconcileRaw } from './dom.js';
 
 function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     const doc = host.document;
@@ -176,6 +177,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return b;
     }
     let style = null;
+    let chatMountObserver = null;
     let chatData = null;
     let checkOrder = true;
     const touched = new Set();
@@ -887,7 +889,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const shortcuts = cfg.groups.filter(group => !group.parentId
             && (group.shortcut || !group.leaderId || SGGroups.display(profile(group.leaderId)) !== 'main'));
         if (cast.length) {
-            const cs = E('div', 'sg-cast');
+            const solo = cast.length === 1;
+            const cs = E('div', solo ? 'sg-cast sg-cast-solo' : 'sg-cast');
             for (const p of cast) {
                 const group = leaders.get(p.id);
                 const key = group ? 'g:' + group.id : 'p:' + p.id;
@@ -896,15 +899,24 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 b.dataset.sgTab = key;
                 b.setAttribute('aria-expanded', String(v.tab === b.dataset.sgTab));
                 const here = present.has(p.id);
-                b.append(avatar(p), E('span', 'sg-name', p.name + (here ? ' ·' : '')));
-                if (cfg.modules.stats && !cfg.hideScores && p.role !== 'child' && p.role !== 'player' && cfg.metrics[0] && (p.role === 'main' || p.pin || s.scores.has(p.id + '\u0000' + cfg.metrics[0].id)))
-                    b.append(metricBox(s, p, cfg.metrics[0], true));
+                const name = E('span', 'sg-name', p.name + (here ? ' ·' : ''));
+                const detail = solo ? E('span', 'sg-solo-detail') : b;
+                b.append(avatar(p));
+                if (solo) b.append(detail);
+                detail.append(name);
+                if (cfg.modules.stats && !cfg.hideScores && p.role !== 'child' && p.role !== 'player') {
+                    const metrics = solo ? cfg.metrics : cfg.metrics.slice(0, 1);
+                    for (const metric of metrics) {
+                        if (p.role === 'main' || p.pin || s.scores.has(p.id + '\u0000' + metric.id))
+                            detail.append(metricBox(s, p, metric, !solo));
+                    }
+                }
                 cs.append(b);
             }
             root.append(cs);
         }
-        const bottom = E('div', 'sg-row'), location = E('div', 'sg-grow sg-note', cfg.modules.place ? w.place : '');
-        bottom.append(location);
+        const bottom = E('div', 'sg-row sg-footer'), location = E('div', 'sg-grow sg-note sg-location', cfg.modules.place ? w.place : '');
+        if (location.textContent.trim()) bottom.append(location);
         const tabs = E('div', 'sg-row sg-tabs');
         for (const group of shortcuts) {
             const key = 'g:' + group.id;
@@ -1278,7 +1290,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function unmount(widget) {
         releaseAvatars(widget.root);
         widget.root.remove();
-        for (const node of widget.hiddenNodes) node.classList.remove('sg-source-hidden');
+        reconcileRaw(widget, false, cfg.tag);
     }
 
     function clear() {
@@ -1375,33 +1387,41 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function observeChat(records) {
         const c = ctx();
-        if (!c) return;
+        if (!c || !Array.isArray(c.chat)) return;
         let needsFrame = false;
         for (const record of records) {
-            const target = record.target;
+            const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+            if (!target || target.closest('.sg-root')) continue;
             if (target === area) {
                 needsFrame = true;
                 continue;
             }
-            if (record.type === 'attributes') {
+            if (record.type === 'attributes' && record.attributeName === 'mesid') {
                 const previous = Number(record.oldValue);
                 const current = Number(target.getAttribute('mesid'));
                 if (record.oldValue !== null && Number.isSafeInteger(previous)) touched.add(previous);
-                if (Number.isSafeInteger(current)) touched.add(current);
+                if (target.hasAttribute('mesid') && Number.isSafeInteger(current)) touched.add(current);
                 needsFrame = true;
                 continue;
             }
-            if (!target.classList?.contains('mes_text') || !target.parentElement) continue;
             const row = target.closest('.mes[mesid]');
             if (!row) continue;
             const id = Number(row.getAttribute('mesid'));
             if (!Number.isSafeInteger(id) || (generation && id === c.chat.length - 1 && c.streamingProcessor)) continue;
             const widget = widgets.get(id);
-            const detached = widget && widget.root.parentElement !== target;
-            if (detached || !lastBuild.matches?.(id, c.chat[id])) {
-                touched.add(id);
-                needsFrame = true;
+            if (record.type === 'attributes') {
+                // Ignore our own class additions and unrelated theme/host class changes.
+                if (cfg.hideRaw && widget && widget.target.contains(target)
+                    && target.localName.toLowerCase() === cfg.tag.toLowerCase()
+                    && !target.classList.contains('sg-source-hidden')) needsFrame = true;
+                continue;
             }
+            // A renderer may replace the whole .mes_text or only a nested raw block.
+            const text = target.closest('.mes_text');
+            if (!text && !Array.from(record.addedNodes ?? []).concat(Array.from(record.removedNodes ?? []))
+                .some(node => node.nodeType === 1 && (node.matches('.mes_text') || node.querySelector('.mes_text')))) continue;
+            if (!lastBuild.matches?.(id, c.chat[id])) touched.add(id);
+            if (widget || touched.has(id) || lastBuild.records.has(id)) needsFrame = true;
         }
         if (needsFrame) schedule();
     }
@@ -1423,14 +1443,14 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             const c = ctx();
             const chat = doc.getElementById('chat');
             if (!c || !chat || !Array.isArray(c.chat)) return;
-            if (!load(c)) return;
             if (area !== chat) {
                 observer?.disconnect();
                 area = chat;
                 observer = new host.MutationObserver(observeChat);
-                observer.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['mesid'], attributeOldValue: true });
+                observer.observe(chat, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['mesid', 'class'], attributeOldValue: true });
                 observeNativeAvatars(chat);
             }
+            if (!load(c)) return;
             if (!cfg.enabled) {
                 clear();
                 checkOrder = true;
@@ -1481,15 +1501,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     if (cfg.panelPosition === 'top') target.prepend(widget.root);
                     else target.append(widget.root);
                 }
-                if (widget.s === state && widget.revision === revision && widget.known === known) continue;
-                Object.assign(widget, { s: state, revision, known });
-                render(widget);
-                rendered++;
-                for (const node of widget.hiddenNodes) node.classList.remove('sg-source-hidden');
-                widget.hiddenNodes = cfg.hideRaw
-                    ? Array.from(target.getElementsByTagName(cfg.tag)).filter(node => !widget.root.contains(node))
-                    : [];
-                for (const node of widget.hiddenNodes) node.classList.add('sg-source-hidden');
+                if (widget.s !== state || widget.revision !== revision || widget.known !== known) {
+                    render(widget);
+                    Object.assign(widget, { s: state, revision, known });
+                    rendered++;
+                }
+                // The host can replace raw DOM while cached history and the panel stay unchanged.
+                reconcileRaw(widget, cfg.hideRaw, cfg.tag);
             }
             notePass(batch, host.performance.now() - start, rendered, visited);
             if (refreshPeople) {
@@ -3021,6 +3039,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (frame !== null)
             host.cancelAnimationFrame(frame);
         observer?.disconnect();
+        chatMountObserver?.disconnect();
         avatarObserver?.disconnect();
         nativeObserver?.disconnect();
         personaListObserver?.disconnect();
@@ -3089,6 +3108,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         on(c, 'CHAT_COMPLETION_SETTINGS_READY', cleanPrompt);
         doc.addEventListener('keydown', esc);
         lifetime.addEventListener('pagehide', cleanup, { once: true });
+        // The chat root may not exist yet, or can be replaced without a chat event.
+        chatMountObserver = new host.MutationObserver(() => {
+            if (doc.getElementById('chat') !== area) schedule();
+        });
+        chatMountObserver.observe(doc.documentElement, { childList: true, subtree: true });
         schedule();
     }
     catch (error) {
