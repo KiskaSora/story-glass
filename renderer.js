@@ -1596,6 +1596,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (settings) {
             const reopen = settings.reopenChat;
             releaseAvatars(settings.dialog);
+            settings.disposeViewport?.();
+            if (settings.overlay.open && typeof settings.overlay.close === 'function') settings.overlay.close();
             settings.overlay.remove();
             if (reopen) { chatKey = ''; schedule(); }
             settings = null;
@@ -1608,17 +1610,50 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             closeSettings();
             return;
         }
-        const overlay = E('div', 'sg-overlay'), dialog = E('div', 'sg-dialog sg-ui-sheet');
-        dialog.setAttribute('role', 'dialog');
-        dialog.setAttribute('aria-modal', 'true');
-        dialog.setAttribute('aria-label', 'Настройки Story Glass');
+        // A native modal enters the browser top layer, outside transformed host panels.
+        // Keep the fixed overlay fallback for older WebViews.
+        const candidate = E('dialog', 'sg-overlay sg-settings-overlay');
+        const native = typeof candidate.showModal === 'function';
+        const overlay = native ? candidate : E('div', 'sg-overlay sg-settings-overlay');
+        const dialog = E('div', 'sg-dialog sg-ui-sheet');
+        const accessible = native ? overlay : dialog;
+        accessible.setAttribute('role', 'dialog');
+        accessible.setAttribute('aria-modal', 'true');
+        accessible.setAttribute('aria-label', 'Настройки Story Glass');
         overlay.append(dialog);
         doc.body.append(overlay);
+        const viewport = host.visualViewport;
+        const fit = () => {
+            const width = viewport?.width ?? doc.documentElement.clientWidth;
+            const height = viewport?.height ?? doc.documentElement.clientHeight;
+            overlay.style.setProperty('--sg-vw', Math.max(1, width) + 'px');
+            overlay.style.setProperty('--sg-vh', Math.max(1, height) + 'px');
+            overlay.style.setProperty('--sg-vleft', (viewport?.offsetLeft ?? 0) + 'px');
+            overlay.style.setProperty('--sg-vtop', (viewport?.offsetTop ?? 0) + 'px');
+            overlay.dataset.narrow = String(width <= 600);
+        };
+        fit();
+        host.addEventListener('resize', fit);
+        viewport?.addEventListener('resize', fit);
+        viewport?.addEventListener('scroll', fit);
+        const disposeViewport = () => {
+            host.removeEventListener('resize', fit);
+            viewport?.removeEventListener('resize', fit);
+            viewport?.removeEventListener('scroll', fit);
+        };
+        if (native) {
+            overlay.addEventListener('cancel', event => {
+                event.preventDefault();
+                if (!dialog.inert) closeSettings();
+            });
+            try { overlay.showModal(); }
+            catch { overlay.setAttribute('open', ''); }
+        }
         overlay.addEventListener('click', e => {
             if (e.target === overlay && !dialog.inert)
                 closeSettings();
         });
-        settings = { overlay, dialog, opened: new Set() };
+        settings = { overlay, dialog, opened: new Set(), disposeViewport };
         drawSettings();
         dialog.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true });
     }
@@ -1706,7 +1741,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 if (next === undefined) return;
                 event.preventDefault();
                 activate(tabs[next][0]);
-                dialog.querySelector('[aria-selected=true]')?.focus();
+                dialog.querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
             });
             nav.append(button);
         }

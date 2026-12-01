@@ -1317,3 +1317,108 @@
     .sg-root[data-layout=standard] .sg-person {gap:7px; padding:5px 0;}
     .sg-root[data-layout=standard] .sg-detail {min-width:0; overflow-wrap:break-word; word-break:normal;}
 }
+
+/* SG-005: constrain the settings modal to the actual visible viewport.
+   Native dialog top layer avoids transformed host containers and z-index conflicts. */
+.sg-settings-overlay.sg-overlay {
+    position: fixed !important;
+    inset: auto !important;
+    top: var(--sg-vtop, 0px) !important;
+    left: var(--sg-vleft, 0px) !important;
+    width: var(--sg-vw, 100vw) !important;
+    height: var(--sg-vh, 100dvh) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    max-height: none !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    transform: none !important;
+    translate: none !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #0008 !important;
+    box-shadow: none !important;
+    overscroll-behavior: contain;
+}
+dialog.sg-settings-overlay:not([open]) { display: none !important; }
+dialog.sg-settings-overlay::backdrop { background: transparent !important; }
+.sg-settings-overlay > .sg-dialog.sg-ui-sheet {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    translate: none !important;
+    flex: 0 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 560px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: min(100%, 760px) !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}
+.sg-settings-overlay .sg-ui-sheet > :is(.sg-ui-header, .sg-ui-nav, .sg-ui-notice) {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+.sg-settings-overlay .sg-ui-sheet > .sg-ui-content {
+    flex: 1 1 auto;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+}
+.sg-settings-overlay .sg-ui-sheet :is(.sg-ui-disclosure, .sg-ui-disclosure-body, .sg-ui-editor, .sg-ui-family, .sg-ui-member-strip, .sg-ui-library, .sg-ui-preview-stage, .sg-ui-sliders, .sg-ui-marker-grid, .sg-grid, .sg-box, .sg-row, .sg-ui-notice, .sg-ui-header, .sg-ui-nav, label, details, summary) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+.sg-settings-overlay .sg-ui-sheet :is(button, input, select, textarea) {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+}
+.sg-settings-overlay .sg-ui-sheet :is(.sg-ui-action, .sg-ui-theme, .sg-btn, summary, label) {
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere;
+}
+.sg-settings-overlay .sg-ui-sheet :is(.sg-ui-header, .sg-ui-family-heading, .sg-ui-people-tools, .sg-ui-editor-actions, .sg-ui-hint-row, .sg-ui-section-tools) { flex-wrap: wrap; }
+.sg-settings-overlay .sg-ui-sheet .sg-ui-nav .sg-ui-action { width: 100% !important; min-width: 0 !important; }
+.sg-settings-overlay .sg-ui-sheet .sg-ui-header .sg-ui-action { flex: 0 0 auto; width: auto !important; }
+.sg-settings-overlay .sg-ui-sheet input[type=range] { width: 100% !important; min-width: 0 !important; }
+.sg-settings-overlay .sg-ui-sheet .sg-ui-content textarea {
+    min-width: 0 !important;
+    width: 100% !important;
+    field-sizing: fixed;
+    max-height: 40dvh;
+    overflow: auto;
+}
+.sg-settings-overlay[data-narrow=true] {
+    justify-content: flex-end !important;
+    padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)) !important;
+}
+.sg-settings-overlay[data-narrow=true] > .sg-dialog.sg-ui-sheet {
+    max-height: 100% !important;
+    border-radius: 16px;
+}
+.sg-settings-overlay[data-narrow=true] .sg-ui-content { padding-inline: 10px; }
+.sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-mode-grid,
+.sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-module-grid,
+.sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-themes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 72px), 1fr)); }
+.sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-marker-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr)); }
+.sg-settings-overlay[data-narrow=true] .sg-ui-sheet .sg-ui-sliders { grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); }
