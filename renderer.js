@@ -1502,8 +1502,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                     else target.append(widget.root);
                 }
                 if (widget.s !== state || widget.revision !== revision || widget.known !== known) {
+                    widget.s = state;
                     render(widget);
-                    Object.assign(widget, { s: state, revision, known });
+                    Object.assign(widget, { revision, known });
                     rendered++;
                 }
                 // The host can replace raw DOM while cached history and the panel stay unchanged.

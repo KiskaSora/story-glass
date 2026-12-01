@@ -1270,3 +1270,15 @@
         min-height: 44px;
     }
 }
+
+/* Keep standard multi-card controls resilient to broad host button rules. */
+.sg-root[data-layout=standard] .sg-cast:not(.sg-cast-solo) .sg-char {
+    width: auto !important;
+    margin: 0 !important;
+    white-space: normal;
+}
+.sg-root[data-layout=standard] .sg-cast:not(.sg-cast-solo) .sg-avatar {
+    flex-shrink: 0;
+    max-width: none;
+    margin: 0;
+}
