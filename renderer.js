@@ -3217,7 +3217,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function activePromptConfig() { return externalMode()?{...cfg,externalAffinity:true,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg; }
 
-    function auditState() {return requestAudits.get(keyFor(ctx()).chat)??null;}
+    function auditState() {const c=ctx();return c?requestAudits.get(keyFor(c).chat)??null:null;}
     function setAudit(next) {
         audit=next;
         if(next?.chat){
@@ -3229,11 +3229,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function auditText(a=auditState()) {
         if(!cfg.enabled||!cfg.autoPrompt)return 'Автопромпт выключен';
         if(!a)return 'Запрос ещё не проверялся';
-        if(a.error)return a.error;
+        if(a.error&&a.prompt?.state!=='complete')return a.error;
         if(!a.prompt)return a.registered?'Инструкция зарегистрирована, запрос не проверен':'Подстановка не подтверждена';
         const ok=a.prompt.state==='complete';
         if(!ok)return a.prompt.state==='partial'?'В запросе только часть инструкции':a.prompt.state==='missing'?'В запросе нет инструкции':'Запрос не удалось проверить';
-        if(a.reply)return a.reply.complete?'Инструкция есть · блок получен':'Инструкция есть · ответ неполный';
+        if(a.reply)return a.reply.complete?'Инструкция есть · блок получен':!a.inlineCount?'Инструкция есть · модель не вернула блок':a.inlineCount>1?'Инструкция есть · несколько блоков':'Инструкция есть · ответ неполный';
         return a.stage==='final'?'Инструкция есть в финальных параметрах':'Инструкция есть в собранном запросе';
     }
     function updateAuditUI() {
@@ -3258,13 +3258,15 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             ['Подстановка',a?.registered===true?'Да':a?.registered===false?'Нет':'Не проверялась'],
             ['Собранный запрос',a?.prompt?({complete:'Полная инструкция найдена',partial:'Только маркер / неполный текст',missing:'Инструкция отсутствует',unavailable:'Формат недоступен'}[a.prompt.state]+' · '+(a.stage==='final'?'финальные параметры':'сборка')):'Не проверялся'],
             ['Резервная подстановка',a?.fallback?'Да, в исходный запрос':'Нет'],
-            ['Ответ',a?.reply?(a.inlineCount?'Инфоблок в тексте: '+a.inlineCount:a.external?'Только внешние данные':'Инфоблок не найден'):'Не получен'],
+            ['Ответ',a?.reply?(a.inlineCount?'Инфоблок в тексте: '+a.inlineCount:a.external?'В ответе блока нет; есть внешние данные':'Инфоблок не найден'):'Не получен'],
         ];
+        if(a?.external)rows.push(['Данные ExtBlocks',a.combinedReply?.complete?'Объединённая панель содержит ожидаемые поля':'Есть внешние данные; поля могут быть неполными']);
+        if(a?.inlineCount>1)rows.push(['Дубликаты','Модель вернула несколько блоков']);
         if(a?.prompt?.old)rows.push(['Старый промпт','Найден маркер V2 — проверьте дублирующие инструкции']);
         for(const field of a?.reply?.fields??[])rows.push([field.label,field.enabled?(field.ok?'Да'+(field.detail?' · '+field.detail:''):'Нет'):'Выключено']);
         const list=E('dl','sg-diagnostics');
         list.append(...rows.flatMap(([k,v])=>[E('dt','',k),E('dd','',v)]));
-        report.replaceChildren(summary,status,list,note('Проверяется фактически собранный запрос в браузере, а не только включённый переключатель. Отдельных генераций нет.'));
+        report.replaceChildren(summary,status,list,note('Поля ответа проверяются только в тексте сюжетной модели, отдельно от ExtBlocks. Проверка запроса выполняется в браузере, до отправки серверу. Дополнительных генераций нет.'));
     }
     function auditReply(id,type) {
         const a=auditState(),c=ctx(),index=Number(id),message=c?.chat?.[index];
@@ -3276,10 +3278,11 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         const inline=String(message.mes??''), extra=C.extraBlocks(message);
         const parsed=C.parse(inline,a.config,extra,recoveryBlocks(message));
         a.id=index;a.inlineCount=[...inline.matchAll(C.blockRegex(a.config.tag))].length;
-        a.external=Boolean(extra);a.reply=inspectReply(parsed,a.config,c.name1);
-        // Keep the source distinction: a complete ExtBlocks panel isn't proof the narrative model obeyed.
-        a.inlineReply=inspectReply(C.parse(inline,a.config),a.config,c.name1);
-        a.reply.complete=a.inlineReply.complete;
+        a.external=Boolean(extra);
+        a.combinedReply=inspectReply(parsed,a.config,c.name1);
+        // Only the narrative response counts toward the model compliance report.
+        a.reply=inspectReply(C.parse(inline,a.config),a.config,c.name1);
+        if(a.inlineCount!==1)a.reply.complete=false;
         a.fingerprint=messageFingerprint(message);
         setAudit(a);
     }

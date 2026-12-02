@@ -18,7 +18,9 @@ export function ensurePrompt(data,expected,player='') {
     if(messages){
         // Put it in an existing system instruction; don't insert an invalid final system turn.
         const system=messages.find(m=>m.role==='system'&&typeof m.content==='string');
+        const user=messages.find(m=>m.role==='user'&&typeof m.content==='string');
         if(system)system.content+='\n\n'+expected;
+        else if(user)user.content=expected+'\n\n'+user.content;
         else messages.unshift({role:'system',content:expected});
     }else if(typeof data?.prompt==='string'){
         // Keep the original text-completion assistant cue intact at the end.

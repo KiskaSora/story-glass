@@ -21,8 +21,9 @@ export function readWorldMeta(line,world) {
         if(found)continue;
         const re=/^(?:важное событие|important event|turning point)\s*:\s*/i;
         if(re.test(part)){
-            recognized=true; eventSpecified=true;
+            recognized=true;
             const value=part.replace(re,'').trim();
+            eventSpecified=Boolean(value);
             const match=/^(.*),\s*((?:(?:~|≈|около|примерно|about|approx\.?)\s*)?\d{1,8}\s*(?:дн\.?|день|дня|дней|days?))\s*(?:назад|ago)$/i.exec(value);
             if(match&&match[1].trim()){
                 const count=readDayCount(match[2]);

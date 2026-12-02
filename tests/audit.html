@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Story Glass request audit</title><pre id="result">Running…</pre>
+<script type="module">
+import { SGCore as C } from '../core.js';
+import { inspectPrompt, ensurePrompt, inspectReply } from '../audit.js';
+import { instructionMarker } from '../reliability.js';
+let n=0;function check(v,msg){if(!v)throw Error(msg);n++;}
+const cfg=C.validate({modules:{events:true,thoughts:true}});
+const expected=C.prompt(cfg);
+const absent={messages:[{role:'system',content:'Roleplay.'},{role:'user',content:'Continue.'}]};
+check(inspectPrompt(absent,expected).state==='missing','absent');
+check(ensurePrompt(absent,expected).added,'fallback');
+check(inspectPrompt(absent,expected).state==='complete','full prompt');
+check(!ensurePrompt(absent,expected).added,'idempotent');
+const expanded={chat:[{role:'system',content:expected.replace(/\{\{user\}\}/gi,'Sora')}]};
+check(inspectPrompt(expanded,expected,'Sora').state==='complete','macro');
+check(inspectPrompt({chat:[{role:'assistant',content:expected}]},expected).state==='missing','assistant not instruction');
+check(inspectPrompt({chat:[{role:'system',content:instructionMarker}]},expected).state==='partial','marker only');
+check(inspectPrompt({chat:[{role:'system',content:'SG_REQUIRED_INFOBLOCK_V2'}]},expected).old,'old marker');
+const text={prompt:'Story\nAssistant:'};check(ensurePrompt(text,expected).added,'text fallback');check(text.prompt.endsWith('Assistant:'),'assistant cue preserved');check(!ensurePrompt(text,expected).added,'text idempotent');
+const userOnly={messages:[{role:'user',content:'Continue'}]};ensurePrompt(userOnly,expected);check(userOnly.messages.length===1&&userOnly.messages[0].role==='user','provider role preserved');
+check(inspectPrompt({},expected).state==='unavailable','unknown shape');
+const block='<infoblock>\n[В] 15.10.2009 | 12:00 | ясно | дом\nЗнакомы: 1000 дн. | Вместе: —\nВажное событие: —\n[С]\nKurt | спокойно | куртка | стоит\nSora | спокойно | платье | стоит\n[О]\nKurt ⤳ Sora: Хорошо (´･ω･)\n</infoblock>';
+check(inspectReply(C.parse(block,cfg),cfg,'Sora').complete,'full reply');
+check(!inspectReply(C.parse('No block',cfg),cfg,'Sora').complete,'missing block');
+check(!inspectReply(C.parse(block.replace('Знакомы: 1000 дн. | Вместе: —',''),cfg),cfg,'Sora').complete,'missing counters');
+check(!inspectReply(C.parse(block.replace('Важное событие: —',''),cfg),cfg,'Sora').complete,'missing event');
+check(!inspectReply(C.parse(block.replace('куртка','не указано'),cfg),cfg,'Sora').complete,'missing outfit');
+check(!inspectReply(C.parse(block.replace('[О]\nKurt ⤳ Sora: Хорошо (´･ω･)',''),cfg),cfg,'Sora').complete,'missing thoughts');
+check(inspectReply(C.parse(block.replace('[О]\nKurt ⤳ Sora: Хорошо (´･ω･)',''),cfg),{...cfg,modules:{...cfg.modules,thoughts:false}},'Sora').complete,'disabled thoughts');
+document.querySelector('#result').textContent=n+' checks passed';
+</script>
