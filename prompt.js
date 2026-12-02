@@ -1,5 +1,6 @@
 import { instructionMarker } from './reliability.js';
 import { extraInstructions } from './modules.js';
+import { timelineInstruction } from './story-meta.js';
 export function fullPrompt(cfg) {
     const ru = cfg.promptLanguage !== 'en';
     const s = cfg.sections, tag = cfg.tag;
@@ -8,9 +9,11 @@ export function fullPrompt(cfg) {
     const metrics = cfg.metrics || [];
     const tracked = cfg.profiles.filter(p => p.role === 'main' || (p.pin && p.role !== 'child' && p.role !== 'player')).map(p => p.name);
     const lines = ru ? [
-        `После каждого сюжетного ответа добавляй полный <${tag}> непосредственно в конец сообщения, после повествования.`,
+        cfg.layout==='little-hearts'?`После каждого сюжетного ответа добавляй полный <${tag}> после повествования.`:`Начинай КАЖДЫЙ новый сюжетный ответ с одного полного <${tag}>. Сначала спланируй итоговое состояние сцены, затем выведи блок, закрой тег и сразу продолжи повествование. При продолжении уже начатого ответа добавь обновлённый блок только при необходимости.`,
         '',
-        `[${s.world}] ДД.ММ.ГГГГ (день недели) | ЧЧ:ММ | Температура, погода | Точная локация`,
+        `[${s.world}] Дата: ДД.ММ.ГГГГ (день недели) | Время: ЧЧ:ММ | Погода: температура, погода | Место: точная локация`,
+        'Привязывай время к последней установленной сцене; двигай его только по показанным действиям или явному таймскипу. Не выдумывай скачки.',
+        ...timelineInstruction(cfg),
         '',
         `[${s.people}]`,
         'Имя | Эмоциональное состояние, выражение лица | Полный наряд, обувь, аксессуары, причёска, макияж | Текущая поза тела, положение в пространстве, физический контакт, предметы в руках',
@@ -24,9 +27,11 @@ export function fullPrompt(cfg) {
         'Сохраняй точное установленное написание имён персонажей, включая исходный алфавит; не переводи и не транслитерируй имена.',
         'Главных персонажей, {{user}}, детей и постоянных участников описывай особенно полно: не пропускай ни одного установленного визуального элемента. Для эпизодических NPC используй более короткие фразы, но сохраняй все установленные детали и четыре поля формата. Не сокращай главный состав ради длины блока.',
     ] : [
-        `Append a complete <${tag}> after every narrative response, at the end of the message, after the narrative.`,
+        cfg.layout==='little-hearts'?`Append a complete <${tag}> after every narrative response.`:`START EACH new narrative reply with exactly one complete <${tag}>. Plan the final visual state first, write the block, close it, then immediately continue the story. For continuations of a reply already started, append updated metadata only if necessary.`,
         '',
-        `[${s.world}] DD.MM.YYYY (weekday) | HH:MM | Temperature, weather | Precise location`,
+        `[${s.world}] Date: DD.MM.YYYY (weekday) | Time: HH:MM | Weather: temperature, weather | Place: precise location`,
+        'Anchor time to the latest established scene. Advance only through depicted activity or explicit skips; never invent time jumps.',
+        ...timelineInstruction(cfg),
         '',
         `[${s.people}]`,
         'Name | Emotional state, facial expression | Complete outfit, footwear, accessories, hairstyle, makeup | Current body pose, spatial position, physical contact, held objects',
@@ -51,12 +56,11 @@ export function fullPrompt(cfg) {
         lines.push(ru ? 'Не включай неизменившиеся показатели и весь раздел, если ничего не изменилось. Не начисляй романтические баллы детям.' : 'Omit unchanged routes and the entire section if nothing changed. Never assign romantic scores to children.');
     }
     if (cfg.externalAffinity) lines.push(ru ? 'Симпатию считает Love Score. Не выводи её повторно в разделе показателей Story Glass.' : 'Love Score manages affinity. Do not duplicate its score in Story Glass stat updates.');
-    if (cfg.relationshipTimeline) lines.push('', ru ? '[REL] Автоматически укажи новые подтверждённые этапы отношений с {{user}} и ранее установленные, но ещё не записанные этапы, включая известные даты из предыстории: Имя | met/together/engaged/married/breakup/unengaged/divorced | ДД.ММ.ГГГГ. met — первая встреча; together — взаимное начало отношений; engaged — помолвка; married — свадьба; breakup — расставание; unengaged — отмена помолвки; divorced — развод. Не выводи длительность, не определяй отношения по баллам, не выдумывай даты, пропусти при отсутствии изменений.' : '[REL] Automatically report newly confirmed milestones with {{user}} and previously established milestones not yet recorded, including known dates from earlier story context: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. met = first meeting, together = mutually established relationship, engaged = engagement, married = wedding, breakup = separation, unengaged = cancelled engagement, divorced = divorce. Never infer romance from scores or invent dates. Omit when unchanged.');
     lines.push('', ...extraInstructions(cfg),
         '',
-        ru ? `Всегда выводи полные [${s.world}] и [${s.people}] для внешней генерации изображений. Не используй частичные обновления нарядов, ссылки вроде «как раньше», статические описания внешности, историю отношений, вычисленные длительности или разметку интерфейса. В визуальных разделах не пиши внутренние мысли. Дополнительные секции выводи только если они включены.` : `Always output complete [${s.world}] and [${s.people}] for external image generation. Do not use partial outfit updates, references such as "same as before", static physical descriptions, relationship histories, calculated durations or interface markup. No internal thoughts in the visual sections. Output optional sections only when enabled.`,
-        ru ? `Пиши содержимое инфоблока на русском. Закрывай блок тегом </${tag}>.` : `Write infoblock content in English. Close with </${tag}>.`);
-    lines.push(ru ? instructionMarker + ': обязательный ОДИН полный инфоблок после КАЖДОГО сюжетного ответа, включая короткие ответы, продолжения и свайпы. Оставь место в лимите вывода. Приоритет — полные визуальные разделы, прежде всего одежда и позы всех присутствующих; сокращай или пропускай необязательный журнал событий, а не визуальные данные. Не выводи идентификатор инструкции.' : instructionMarker + ': exactly ONE complete infoblock is mandatory after EVERY narrative response, including short replies, continuations and swipes. Reserve output space. Prioritize complete visual sections, especially clothing and poses of all present characters; shorten or omit the optional event log instead of visual data. Do not print the instruction identifier.');
+        ru ? `Всегда выводи полные [${s.world}] и [${s.people}] для внешней генерации изображений. Не используй частичные обновления нарядов, ссылки вроде «как раньше», статические описания внешности, историю отношений или вычисленные длительности внутри визуального описания персонажей; хронология относится только к разделу сцены. Не используй разметку интерфейса. В визуальных разделах не пиши внутренние мысли. Дополнительные секции выводи только если они включены.` : `Always output complete [${s.world}] and [${s.people}] for external image generation. Do not use partial outfit updates, references such as "same as before", static physical descriptions, relationship histories or calculated durations inside character descriptions; chronology belongs only in the world section. Do not output interface markup. No internal thoughts in the visual sections. Output optional sections only when enabled.`,
+        ru ? `Пиши ВСЁ содержимое инфоблока на русском, независимо от языка ролевой; сохраняй имена собственные в исходном написании. Закрывай блок тегом </${tag}>.` : `Write ALL infoblock content in English regardless of the narrative language, preserving proper names in original spelling. Close with </${tag}>.`);
+    lines.push(ru ? instructionMarker + ': обязательный ОДИН полный инфоблок в КАЖДОМ новом сюжетном ответе, включая короткие ответы и свайпы. Оставь место в лимите вывода. Приоритет — полные визуальные разделы, прежде всего одежда и позы всех присутствующих; сокращай или пропускай необязательные дополнительные поля, а не визуальные данные. Не выводи идентификатор инструкции.' : instructionMarker + ': exactly ONE complete infoblock is mandatory in EVERY new narrative response, including short replies and swipes. Reserve output space. Prioritize complete visual sections, especially clothing and poses of all present characters; shorten or omit optional extra fields instead of visual data. Do not print the instruction identifier.');
     return lines.join('\n');
 }
 

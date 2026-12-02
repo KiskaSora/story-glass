@@ -6,6 +6,7 @@ import { uniqueTransliterated } from './names.js';
 import { eventLine, advanceTimeline } from './relationships.js';
 import { stateKinds, stateLine, extraInstructions } from './modules.js';
 import { eventSnapshot } from './events.js';
+import { readWorldMeta, anchorCounts, timelineInstruction } from './story-meta.js';
 import { recoveryBlocks, chooseBlockSources, instructionMarker } from './reliability.js';
 import { storyDay } from './relationships.js';
 
@@ -24,7 +25,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
-        scoreSource: 'auto', relationshipTimeline: true, compactScene: true, autoRepair: true,
+        scoreSource: 'auto', relationshipTimeline: true, compactScene: true,
         panelPosition: 'bottom', promptLanguage: 'ru', autoPrompt: true, promptFormat: 'full',
         enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
@@ -34,7 +35,7 @@ const SGCore = (() => {
             raw = {};
         const d = defaults();
         const out = { ...d };
-        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt', 'relationshipTimeline', 'compactScene', 'autoRepair'])
+        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt', 'relationshipTimeline', 'compactScene'])
             if (typeof raw[k] === 'boolean')
                 out[k] = raw[k];
         out.scoreSource = ['auto','love','local'].includes(raw.scoreSource) ? raw.scoreSource : 'auto';
@@ -161,7 +162,7 @@ const SGCore = (() => {
 
     function parseSource(blocks,cfg) {
         if(!blocks.length)return null;
-        const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], relationshipEvents: [], unknown: [] };
+        const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], relationshipEvents: [], worldMeta: [], unknown: [] };
         let section = '', scene = null;
         const newScene = () => {
             scene = { world: '', extra: [], people: [] };
@@ -188,8 +189,11 @@ const SGCore = (() => {
                         newScene();
                     if (!scene.world)
                         scene.world = line;
-                    else
-                        scene.extra.push(line);
+                    else {
+                        const meta=readWorldMeta(line,scene.world);
+                        if(meta)result.worldMeta.push(meta);
+                        else scene.extra.push(line);
+                    }
                 }
                 else if (section === 'people') {
                     if (!scene)
@@ -378,6 +382,21 @@ const SGCore = (() => {
                 const previous = relationships.get(id)?.at(-1)?.value ?? {};
                 push(relationships, id, i, advanceTimeline(previous,event), entry.relationships);
             }
+            // The model supplies initial durations using the card/backstory, then snapshots.
+            for(const meta of parsed.worldMeta??[]){
+                const date=worldParts(meta.world).date;
+                const scene=scenes.find(s=>s.world===meta.world)??scenes.at(-1);
+                const candidates=(scene?.people??[]).map(p=>known.get(p.id)).filter(p=>p&&p.role!=='player'&&p.role!=='child'&&(p.role==='main'||p.pin||SGGroups.display(p)==='main'));
+                const main=[...known.values()].filter(p=>p.role==='main'||p.pin&&p.role!=='player'&&p.role!=='child');
+                const unique=[...new Set(candidates.map(p=>p.id))];
+                const id=meta.name?resolve(meta.name,entry):unique.length===1?unique[0]:main.length===1?main[0].id:null;
+                const person=known.get(id);
+                if(person&&person.role!=='player'&&person.role!=='child'&&Object.keys(meta.counters).length){
+                    const previous=relationships.get(id)?.at(-1)?.value??{};
+                    push(relationships,id,i,anchorCounts(previous,meta.counters,date),entry.relationships);
+                }
+                if(meta.event)history.push({kind:'turningPoint',text:meta.event.title,event:{...meta.event,date},i});
+            }
             for (const update of parsed.updates) {
                 const id = resolve(update.name, entry);
                 const metric = update.metric ? metrics.get(norm(update.metric)) : cfg.metrics[0];
@@ -425,6 +444,11 @@ const SGCore = (() => {
                         if(atIndex>=0)rows.push({...timeline[atIndex].value,i:timeline[atIndex].i});
                     }
                     return rows;
+                },
+                get turningPoint() {
+                    const end=upperBound(history,i);
+                    for(let k=end-1;k>=0;k--)if(history[k].kind==='turningPoint')return history[k].event;
+                    return null;
                 },
                 eventSnapshot() {
                     return eventSnapshot(history.slice(0,upperBound(history,i)));
@@ -563,10 +587,11 @@ const SGCore = (() => {
     function prompt(cfg) {
         if (cfg.promptFormat !== 'modules') return fullPrompt(cfg);
         // Module mode retains its original sections; append optional milestone instructions below.
-        const s = cfg.sections, m = cfg.modules, lines = ['After each narrative reply append <' + cfg.tag + '>. Use ' + (cfg.promptLanguage === 'en' ? 'English' : 'Russian') + ' content and the exact section markers. Do not output interface markup.'];
+        const s = cfg.sections, m = cfg.modules, lines = [cfg.layout==='little-hearts'?'After each narrative reply append <'+cfg.tag+'>.':'Start each generated narrative reply with exactly one <'+cfg.tag+'>; plan the final visual state first, then write the block, close it and continue the story. For a continuation of an already started reply, append updated metadata only if needed.','Use '+(cfg.promptLanguage==='en'?'English':'Russian')+' content and the exact section markers. Keep proper names in original spelling; story language is unchanged. Anchor time to the latest established scene; no invented skips. Do not output interface markup.'];
         const w = [m.date ? 'DD.MM.YYYY (weekday)' : null, m.time ? 'HH:MM' : null, m.weather ? 'temperature, weather' : null, m.place ? 'precise location' : null];
-        if (w.some(Boolean))
-            lines.push('[' + s.world + '] ' + w.map(x => x || '—').join(' | '));
+        if (w.some(Boolean)||cfg.relationshipTimeline||m.events)
+            lines.push('[' + s.world + '] ' + w.map((x,i) => x || ['DD.MM.YYYY (weekday)','HH:MM','temperature, weather','precise location'][i]).join(' | '));
+        lines.push(...timelineInstruction(cfg));
         if (m.clothes || m.pose || m.mood) {
             lines.push('[' + s.people + '] One line per physically present character: Name | ' + (m.mood ? 'visible emotional state and expression' : '—') + ' | ' + (m.clothes ? 'complete outfit, footwear, accessories, hairstyle, makeup' : '—') + ' | ' + (m.pose ? 'exact current pose, spatial position, physical contact, held objects' : '—') + '.');
             lines.push('Include the player and children when present. Preserve established visual details; no “same as before”. Do not invent player actions or appearance. Separate parallel scenes with separate world and character sections. Use compact phrases. Give main characters, {{user}}, children and recurring cast complete visual detail in each enabled field; concise phrasing for incidental NPCs must not discard established details. For model-controlled NPCs only, creatively establish missing concrete outfits, footwear, accessories, hairstyle and makeup consistent with canon and scene, then preserve them. Never invent player details. Prioritize the visual fields over the optional event log.');
@@ -579,8 +604,7 @@ const SGCore = (() => {
         }
         lines.push(...extraInstructions(cfg));
         if (cfg.externalAffinity) lines.push('Love Score manages affinity; do not duplicate its score in Story Glass stats.');
-        if (cfg.relationshipTimeline) lines.push('[REL] Automatically report newly confirmed or previously established milestones not yet recorded, including known dates from earlier story context: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores, invent dates or repeat already recorded events.');
-        lines.push('Close with </' + cfg.tag + '>.', instructionMarker + ': mandatory single complete infoblock on EVERY narrative response, including short replies and continuations. Reserve output space; never omit. Do not print this instruction identifier.');
+        lines.push('Close with </' + cfg.tag + '>.', instructionMarker + ': mandatory single complete infoblock on EVERY new narrative response, including short replies and swipes. Reserve output space; never omit. Do not print this instruction identifier.');
         return lines.join('\n');
     }
     return {
