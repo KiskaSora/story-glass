@@ -1,3 +1,4 @@
+import { uniqueTransliterated } from './names.js';
 export const instructionMarker = 'SG_REQUIRED_INFOBLOCK_V2';
 export function messageFingerprint(message) {
     const raw=String(message?.mes??'');
@@ -12,13 +13,18 @@ export function recoveryBlocks(message) {
 export function visualComplete(parsed) {
     return Boolean(parsed?.scenes?.length && parsed.scenes.every(s=>s.world?.split('|').length>=4 && s.people?.length));
 }
-export function missingParts(parsed,cfg,playerName='') {
+const normName=v=>String(v??'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+const sameName=(a,b)=>Boolean(normName(a)&&normName(b)&&(normName(a)===normName(b)||uniqueTransliterated(normName(a),[[normName(b),'match']])==='match'));
+const ownerOf=line=>String(line??'').includes('|')?String(line).split('|')[0].trim():'';
+export function missingParts(parsed,cfg,playerName='',mainProfiles=[]) {
     const missing=[];
     if(!visualComplete(parsed))missing.push('visual');
     if(cfg.modules?.thoughts) {
-        const norm=v=>String(v??'').trim().toLowerCase();
-        const npcs=parsed?.scenes?.flatMap(s=>s.people??[]).filter(p=>norm(p.name)!==norm(playerName))??[];
-        if((!visualComplete(parsed)||npcs.length)&&!parsed?.thoughts?.length)missing.push('thoughts');
+        const npcs=parsed?.scenes?.flatMap(s=>s.people??[]).filter(p=>!sameName(p.name,playerName))??[];
+        const main=npcs.filter(p=>mainProfiles.some(profile=>[profile.name,...(profile.aliases??[])].some(n=>sameName(p.name,n))));
+        const thoughts=(parsed?.thoughts??[]).filter(line=>String(line).trim());
+        const incompleteMain=main.some(p=>!thoughts.some(line=>sameName(ownerOf(line),p.name)&&String(line).split('|').slice(1).join('|').trim()));
+        if((!visualComplete(parsed)||npcs.length)&&(!thoughts.length||incompleteMain))missing.push('thoughts');
     }
     return missing;
 }
@@ -30,6 +36,13 @@ export function chooseBlockSources(sources) {
     for(const key of ['thoughts','events','chat','inventory','money','health','relationshipEvents','updates','unknown']){
         if(!out[key]?.length)out[key]=valid.find(x=>x[key]?.length)?.[key]??[];
     }
+    // Supplement missing NPC thoughts by character, never duplicate an existing thought.
+    const thoughts=[...(out.thoughts??[])];
+    for(const source of valid)for(const line of source.thoughts??[]){
+        const owner=ownerOf(line);
+        if(owner&&!thoughts.some(old=>sameName(ownerOf(old),owner)))thoughts.push(line);
+    }
+    out.thoughts=thoughts;
     return out;
 }
 export function removeDuplicateRoots(target,keep) {
