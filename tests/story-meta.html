@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Story Glass story counters</title><pre id="result">Running…</pre>
+<script type="module">
+import { SGCore as C } from '../core.js';
+import { counterText, turningPointText, readWorldMeta } from '../story-meta.js';
+const cfg=C.validate({modules:{events:true,thoughts:true}});
+const seed=[{id:'kurt',name:'Kurt',aliases:[],role:'main',pin:true},{id:'player',name:'Sorabella',aliases:[],role:'player'}];
+let n=0;function check(v,msg){if(!v)throw Error(msg);n++;}
+const b=(day,meta)=>'<infoblock>\n[В] Дата: '+day+' | Время: 16:00 | Погода: ясно | Место: парк\n'+meta+'\n[С]\n♂️ Kurt (главный) | спокойно | куртка | стоит\nSorabella | спокойно | платье | стоит\n[О]\nKurt ⤳ Sorabella: Всё хорошо (´･ω･)\n</infoblock>';
+const first=b('14.10.2009','Знакомы: ~1000 дн. | Вместе: 730 дн. | Важное событие: Свадьба, 400 дн. назад');
+const chat=[{mes:first},{mes:b('14.10.2009','')},{mes:b('16.10.2009','')}];
+const parsed=C.parse(first,cfg);check(parsed.worldMeta[0].counters.met.days===1000,'initial acquaintance');check(parsed.scenes[0].people[0].name==='Kurt','gender/role parsing');check(parsed.thoughts.length===1,'directed thought');
+const h=C.createHistory(cfg,m=>C.parse(m.mes,cfg),seed);h.sync(chat,new Set(),true);
+check(counterText(h.records.get(1).relationships.get('kurt').counts.met,'14.10.2009')==='≈ 1000 дней','same day');
+check(counterText(h.latestRecord().relationships.get('kurt').counts.met,'16.10.2009')==='≈ 1002 дня','new day');
+check(counterText(h.latestRecord().relationships.get('kurt').counts.together,'16.10.2009')==='732 дня','established couple');
+check(turningPointText(h.latestRecord().turningPoint,'16.10.2009')==='402 дня назад','turning point age');
+chat[2]={mes:b('16.10.2009','Знакомы: ~1002 дн. | Вместе: —\nВажное событие: Расставание, 0 дн. назад')};h.sync(chat,new Set([2]),true);
+check(h.latestRecord().turningPoint.title==='Расставание','latest event');check(turningPointText(h.latestRecord().turningPoint,'16.10.2009')==='0 дней назад','zero days');check(counterText(h.latestRecord().relationships.get('kurt').counts.together,'16.10.2009')==='—','breakup');
+chat[2]={mes:b('16.10.2009','')};h.sync(chat,new Set([2]),true);
+check(h.latestRecord().turningPoint.title==='Свадьба','swipe rollback');check(counterText(h.latestRecord().relationships.get('kurt').counts.together,'16.10.2009')==='732 дня','relationship rollback');
+check(C.parse(first,cfg,first).worldMeta.length===1,'external duplicate');
+const en=readWorldMeta('Kurt | Acquainted: about 1000 days | Together: — | Important event: Wedding, 0 days ago','');check(en.name==='Kurt'&&en.counters.met.approx&&en.event.days===0,'English named counter');
+for(const format of ['full','modules'])for(const lang of ['ru','en']){
+ const p=C.prompt({...cfg,promptFormat:format,promptLanguage:lang});
+ check(p.includes(lang==='ru'?'Знакомы:':'Acquainted:'),'counter prompt');
+ check(p.includes(lang==='ru'?'Важное событие:':'Important event:'),'event prompt');
+ check(!p.includes('stable_id')&&!p.includes('[REL]'),'no obsolete format');check(p.includes('⤳'),'thought prompt');
+}
+document.querySelector('#result').textContent=n+' checks passed';
+</script>

@@ -15,7 +15,14 @@ export function visualComplete(parsed) {
 }
 const normName=v=>String(v??'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
 const sameName=(a,b)=>Boolean(normName(a)&&normName(b)&&(normName(a)===normName(b)||uniqueTransliterated(normName(a),[[normName(b),'match']])==='match'));
-const ownerOf=line=>String(line??'').includes('|')?String(line).split('|')[0].trim():'';
+const thoughtParts=line=>{
+    const value=String(line??'').trim();
+    const directed=/^(.+?)\s*⤳\s*([^:]+):\s*(.+)$/.exec(value);
+    if(directed)return {owner:directed[1].trim(),recipient:directed[2].trim(),value:directed[3].trim()};
+    const i=value.indexOf('|');
+    return i>0?{owner:value.slice(0,i).trim(),recipient:'',value:value.slice(i+1).trim()}:{owner:'',recipient:'',value};
+};
+const ownerOf=line=>thoughtParts(line).owner;
 export function missingParts(parsed,cfg,playerName='',mainProfiles=[]) {
     const missing=[];
     if(!visualComplete(parsed))missing.push('visual');
@@ -23,7 +30,7 @@ export function missingParts(parsed,cfg,playerName='',mainProfiles=[]) {
         const npcs=parsed?.scenes?.flatMap(s=>s.people??[]).filter(p=>!sameName(p.name,playerName))??[];
         const main=npcs.filter(p=>mainProfiles.some(profile=>[profile.name,...(profile.aliases??[])].some(n=>sameName(p.name,n))));
         const thoughts=(parsed?.thoughts??[]).filter(line=>String(line).trim());
-        const incompleteMain=main.some(p=>!thoughts.some(line=>sameName(ownerOf(line),p.name)&&String(line).split('|').slice(1).join('|').trim()));
+        const incompleteMain=main.some(p=>!thoughts.some(line=>sameName(ownerOf(line),p.name)&&thoughtParts(line).value));
         if((!visualComplete(parsed)||npcs.length)&&(!thoughts.length||incompleteMain))missing.push('thoughts');
     }
     return missing;

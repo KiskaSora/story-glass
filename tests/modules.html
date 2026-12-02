@@ -1,15 +1,18 @@
 <!doctype html><meta charset="utf-8"><title>Story Glass optional modules</title><pre id="result">Running…</pre>
 <script type="module">
 import { SGCore as C } from '../core.js';
-const keys=['thoughts','events','chat','inventory','money','health'];
+const keys=['thoughts','chat','inventory','money','health'];
 let n=0;
 function check(v,msg){if(!v)throw Error(msg);n++;}
 for(const format of ['full','modules'])for(const lang of ['ru','en']){
- const cfg=C.validate({promptFormat:format,promptLanguage:lang,modules:Object.fromEntries(keys.map(k=>[k,true]))});
+ const cfg=C.validate({promptFormat:format,promptLanguage:lang,modules:{...Object.fromEntries(keys.map(k=>[k,true])),events:true}});
  const prompt=C.prompt(cfg);
  for(const k of keys)check(prompt.includes('['+cfg.sections[k]+']'),format+lang+k);
  for(const k of keys)check(!C.prompt({...cfg,modules:{...cfg.modules,[k]:false}}).includes('['+cfg.sections[k]+']'),'off '+k);
  check(prompt.includes('{{user}}'),'player');
+ const eventLabel=lang==='ru'?'Важное событие:':'Important event:';
+ check(prompt.includes(eventLabel),'event in world section');
+ check(!C.prompt({...cfg,modules:{...cfg.modules,events:false}}).includes(eventLabel),'event off');
 }
 const cfg=C.validate(),seed=[{id:'itachi',name:'Itachi Uchiha',aliases:[],role:'main',pin:true}];
 const msg=body=>({mes:'<infoblock>\n[В] 15.10.2005 | 12:00 | ясно | дом\n[С]\nItachi Uchiha | спокойно | плащ | стоит\n'+body+'\n</infoblock>'});
