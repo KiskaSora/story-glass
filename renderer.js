@@ -52,7 +52,8 @@ import { SGLibrary } from './library.js';
 import { SGProfiles } from './profiles.js';
 import { SGData } from './data.js';
 import { reconcileRaw } from './dom.js';
-import { instructionMarker, recoveryBlocks, removeDuplicateRoots } from './reliability.js';
+import { instructionMarker, messageFingerprint, recoveryBlocks, removeDuplicateRoots } from './reliability.js';
+import { auditVersion, inspectPrompt, ensurePrompt, inspectReply } from './audit.js';
 import { stateKinds, stateLine } from './modules.js';
 import { counterText, turningPointText } from './story-meta.js';
 import { injectPrompt } from './prompt.js';
@@ -183,7 +184,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         return b;
     }
     let style = null;
-    let skipPromptGuard = false;
+    let skipPromptGuard = false, audit = null;
+    const requestAudits = new Map();
     let liveLove = null, loveSignature = '', latestRecord = null, loveTimer = null;
     let chatMountObserver = null;
     let chatData = null;
@@ -959,6 +961,9 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         }
         const top = E('div', 'sg-grow');
         top.append(E('div', 'sg-title', cfg.title));
+        const auditLine=E('div','sg-audit-indicator');
+        auditLine.dataset.sgAuditMessage=v.target.closest('.mes[mesid]')?.getAttribute('mesid')??'';
+        top.append(auditLine);
         const w = C.worldParts(s.scenes.at(-1)?.world);
         const time = ['date', 'time', 'weather'].filter(k => cfg.modules[k]).map(k => w[k]).filter(Boolean).join(' · ');
         if (time)
@@ -1607,6 +1612,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         if (samples.length > 60) samples.shift();
         performanceStats.last = { ...batch, elapsed, rendered, visited };
         updateDiagnostics();
+        updateAuditUI();
     }
 
     function apply() {
@@ -1894,6 +1900,7 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         releaseAvatars(dialog);
         dialog.replaceChildren();
         settings.report = null;
+        settings.auditReport = null;
         const top = E('header', 'sg-ui-header');
         const saved = append(E('span', 'sg-ui-saved'), settingsIcon('check'), E('span', 'sg-ui-sr-only', 'Сохранено'));
         saved.setAttribute('role', 'status');
@@ -2022,6 +2029,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function controlSettings(body) {
+        const auditReport=E('div','sg-audit-report');
+        settings.auditReport=auditReport;
+        body.append(auditReport);
+        updateAuditUI();
         body.append(
             check('Панель Story Glass', cfg.enabled, value => change('enabled', value)),
             select('Режим панели', cfg.mode, [['auto', 'Автоматический'], ['solo', 'Один персонаж'], ['multi', 'Несколько персонажей']], value => change('mode', value)),
@@ -3206,24 +3217,86 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
 
     function activePromptConfig() { return externalMode()?{...cfg,externalAffinity:true,metrics:cfg.metrics.filter(m=>!isAffinity(m))}:cfg; }
 
+    function auditState() {return requestAudits.get(keyFor(ctx()).chat)??null;}
+    function setAudit(next) {
+        audit=next;
+        if(next?.chat){
+            requestAudits.delete(next.chat);requestAudits.set(next.chat,next);
+            if(requestAudits.size>20)requestAudits.delete(requestAudits.keys().next().value);
+        }
+        updateAuditUI();
+    }
+    function auditText(a=auditState()) {
+        if(!cfg.enabled||!cfg.autoPrompt)return 'Автопромпт выключен';
+        if(!a)return 'Запрос ещё не проверялся';
+        if(a.error)return a.error;
+        if(!a.prompt)return a.registered?'Инструкция зарегистрирована, запрос не проверен':'Подстановка не подтверждена';
+        const ok=a.prompt.state==='complete';
+        if(!ok)return a.prompt.state==='partial'?'В запросе только часть инструкции':a.prompt.state==='missing'?'В запросе нет инструкции':'Запрос не удалось проверить';
+        if(a.reply)return a.reply.complete?'Инструкция есть · блок получен':'Инструкция есть · ответ неполный';
+        return a.stage==='final'?'Инструкция есть в финальных параметрах':'Инструкция есть в собранном запросе';
+    }
+    function updateAuditUI() {
+        const a=auditState(), report=settings?.auditReport;
+        if(wandItem)wandItem.title='Story Glass '+auditVersion+' · '+auditText(a);
+        for(const root of doc.querySelectorAll('.sg-audit-indicator')){
+            const current=a&&a.id!=null&&root.dataset.sgAuditMessage===String(a.id);
+            root.hidden=!current;
+            if(current){
+                root.textContent=auditText(a);
+                root.dataset.state=a.prompt?.state==='complete'&&a.reply?.complete?'ok':a.reply||a.error?'warn':'pending';
+            }
+        }
+        if(!report)return;
+        const summary=E('strong','','Проверка работы · v'+auditVersion);
+        const status=E('div','sg-audit-state',auditText(a));
+        status.dataset.state=a?.prompt?.state==='complete'&&a?.reply?.complete?'ok':a?.reply||a?.error?'warn':'pending';
+        const rows=[
+            ['Автопромпт',cfg.enabled&&cfg.autoPrompt?'Включён':'Выключен'],
+            ['Шаблон / язык',(cfg.promptFormat==='modules'?'По модулям':'Полный визуальный')+' / '+cfg.promptLanguage.toUpperCase()],
+            ['Последний запуск',a?new Date(a.at).toLocaleTimeString()+' · '+a.type:'—'],
+            ['Подстановка',a?.registered===true?'Да':a?.registered===false?'Нет':'Не проверялась'],
+            ['Собранный запрос',a?.prompt?({complete:'Полная инструкция найдена',partial:'Только маркер / неполный текст',missing:'Инструкция отсутствует',unavailable:'Формат недоступен'}[a.prompt.state]+' · '+(a.stage==='final'?'финальные параметры':'сборка')):'Не проверялся'],
+            ['Резервная подстановка',a?.fallback?'Да, в исходный запрос':'Нет'],
+            ['Ответ',a?.reply?(a.inlineCount?'Инфоблок в тексте: '+a.inlineCount:a.external?'Только внешние данные':'Инфоблок не найден'):'Не получен'],
+        ];
+        if(a?.prompt?.old)rows.push(['Старый промпт','Найден маркер V2 — проверьте дублирующие инструкции']);
+        for(const field of a?.reply?.fields??[])rows.push([field.label,field.enabled?(field.ok?'Да'+(field.detail?' · '+field.detail:''):'Нет'):'Выключено']);
+        const list=E('dl','sg-diagnostics');
+        list.append(...rows.flatMap(([k,v])=>[E('dt','',k),E('dd','',v)]));
+        report.replaceChildren(summary,status,list,note('Проверяется фактически собранный запрос в браузере, а не только включённый переключатель. Отдельных генераций нет.'));
+    }
+    function auditReply(id,type) {
+        const a=auditState(),c=ctx(),index=Number(id),message=c?.chat?.[index];
+        if(!a||!Number.isSafeInteger(index)||!message||message.is_user||message.is_system)return;
+        if(type&&!narrativeTypes.includes(type)&&type!=='appendFinal')return;
+        if(a.id!=null&&a.id!==index)return;
+        if(a.id==null&&(!generation||generation.chat!==a.chat)&&a.finished!==true)return;
+        if(a.id==null&&index<a.startIndex)return;
+        const inline=String(message.mes??''), extra=C.extraBlocks(message);
+        const parsed=C.parse(inline,a.config,extra,recoveryBlocks(message));
+        a.id=index;a.inlineCount=[...inline.matchAll(C.blockRegex(a.config.tag))].length;
+        a.external=Boolean(extra);a.reply=inspectReply(parsed,a.config,c.name1);
+        // Keep the source distinction: a complete ExtBlocks panel isn't proof the narrative model obeyed.
+        a.inlineReply=inspectReply(C.parse(inline,a.config),a.config,c.name1);
+        a.reply.complete=a.inlineReply.complete;
+        a.fingerprint=messageFingerprint(message);
+        setAudit(a);
+    }
+
     const narrativeTypes = ['normal','continue','swipe','regenerate','append'];
     function validGeneration() {
         return !stopped && !skipPromptGuard && generation && narrativeTypes.includes(generation.type) && generation.chat===keyFor(ctx()).chat && cfg.enabled && cfg.autoPrompt;
     }
-    function finalPromptGuard(data) {
+    function finalPromptGuard(data,stage='assembled') {
         if(!validGeneration()||data?.dryRun||data?.type&&!narrativeTypes.includes(data.type))return;
-        const text=C.prompt(activePromptConfig());
-        const messages=Array.isArray(data?.messages)?data.messages:Array.isArray(data?.chat)?data.chat:null;
-        if(messages) {
-            if(messages.some(m=>typeof m.content==='string'&&m.role==='system'&&m.content.includes(instructionMarker)))return;
-            const first=messages.find(m=>m.role==='system'&&typeof m.content==='string');
-            if(first)first.content+='\n\n'+text;
-            else messages.unshift({role:'system',content:text});
-        } else if(typeof data?.prompt==='string'&&!data.prompt.includes(instructionMarker)) {
-            // Text-completion presets own their final assistant cue. Do not append past it.
-            // Early extension injection remains the source of truth for text completion.
-            console.warn('[Story Glass] Prompt marker missing from text completion');
-        }
+        const a=auditState();
+        if(!a||a.chat!==generation.chat)return;
+        const text=a.expected||C.prompt(activePromptConfig());
+        const result=ensurePrompt(data,text,ctx()?.name1);
+        a.fallback=Boolean(a.fallback||result.added);
+        a.prompt=result;a.stage=stage;
+        setAudit(a);
     }
 
     function clearInfoblockPrompt() {
@@ -3239,11 +3312,16 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
         try {
             if (!load(c)) await profileLoad;
             if (stopped || !profileReady || chatKey !== key || keyFor(ctx()).chat !== key
-                || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) return;
+                || generation?.chat !== key || !cfg.enabled || !cfg.autoPrompt) {
+                const a=auditState();if(a&&a.chat===key){a.error=!cfg.enabled||!cfg.autoPrompt?'Автопромпт выключен':'Профиль чата не готов';setAudit(a);}return;
+            }
             refreshLove();
-            injectPrompt(ctx(), C.prompt(activePromptConfig()));
+            const a=auditState();
+            if(a){a.config=activePromptConfig();a.expected=C.prompt(a.config);a.registered=injectPrompt(ctx(),a.expected);setAudit(a);}
+            else injectPrompt(ctx(),C.prompt(activePromptConfig()));
         } catch (error) {
             clearInfoblockPrompt();
+            const a=auditState();if(a){a.error='Ошибка подстановки: '+String(error?.message??error).slice(0,120);setAudit(a);}
             console.warn('[Story Glass prompt]', error);
         }
     }
@@ -3284,9 +3362,10 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     function on(c, name, fn) {
         const event = name.startsWith('/') ? name : (c?.eventTypes ?? c?.event_types)?.[name];
         if (!event || !c.eventSource)
-            return;
+            return false;
         c.eventSource.on(event, fn);
         subs.push([c.eventSource, event, fn]);
+        return true;
     }
 
     function messageChanged(id) {
@@ -3349,6 +3428,13 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
     }
 
     function endGeneration() {
+        const a=auditState(),c=ctx();
+        if(generation&&a&&a.chat===generation.chat){
+            a.finished=true;
+            const index=(c?.chat?.length??0)-1,msg=c?.chat?.[index];
+            if(msg&&!msg.is_user&&!msg.is_system&&(c.chat.length!==a.initialLength||messageFingerprint(msg)!==a.initial||a.id===index))auditReply(index,generation.type);
+            else setAudit(a);
+        }
         clearInfoblockPrompt();
         generation = null;
         schedule();
@@ -3403,7 +3489,8 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_SWIPE_DELETED',
         ])
             on(c, name, messageChanged);
-        on(c, '/extblocks/generated', ({ messageId } = {}) => messageChanged(messageId));
+        on(c,'MESSAGE_RECEIVED',(id,type)=>auditReply(id,type));
+        on(c, '/extblocks/generated', ({ messageId } = {}) => {messageChanged(messageId);const a=auditState();if(a?.id===Number(messageId))auditReply(messageId);});
         on(c, 'MESSAGE_DELETED', orderChanged);
         on(c, 'CHARACTER_FIRST_MESSAGE_SELECTED', () => messageChanged(0));
         initNative(c);
@@ -3433,12 +3520,15 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             skipPromptGuard=Boolean(dryRun||!narrativeTypes.includes(type||'normal'));
             if(skipPromptGuard){clearInfoblockPrompt();return;}
             generation = { type: type || 'normal', chat: keyFor(ctx()).chat };
+            const messages=ctx()?.chat??[], last=messages.at(-1);
+            setAudit({chat:generation.chat,type:generation.type,at:Date.now(),config:activePromptConfig(),startIndex:Math.max(0,messages.length-(['swipe','regenerate','continue','append'].includes(generation.type)?1:0)),initial: last?messageFingerprint(last):'',initialLength:messages.length,id:null});
             await prepareInfoblockPrompt(type, options, dryRun);
         });
         on(c, 'GENERATION_ENDED', endGeneration);
         on(c, 'GENERATION_STOPPED', endGeneration);
-        on(c, 'CHAT_COMPLETION_PROMPT_READY',finalPromptGuard);
-        on(c, 'CHAT_COMPLETION_SETTINGS_READY', data=>{cleanPrompt(data);finalPromptGuard(data);});
+        on(c, 'CHAT_COMPLETION_PROMPT_READY',data=>finalPromptGuard(data,'assembled'));
+        on(c, 'GENERATE_AFTER_COMBINE_PROMPTS',data=>finalPromptGuard(data,'assembled'));
+        on(c, 'CHAT_COMPLETION_SETTINGS_READY', data=>{cleanPrompt(data);finalPromptGuard(data,'final');});
         doc.addEventListener('keydown', esc);
         lifetime.addEventListener('pagehide', cleanup, { once: true });
         // The chat root may not exist yet, or can be replaced without a chat event.

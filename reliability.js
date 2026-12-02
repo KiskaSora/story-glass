@@ -1,5 +1,5 @@
 import { uniqueTransliterated } from './names.js';
-export const instructionMarker = 'SG_REQUIRED_INFOBLOCK_V2';
+export const instructionMarker = 'SG_REQUIRED_INFOBLOCK_V3';
 export function messageFingerprint(message) {
     const raw=String(message?.mes??'');
     let hash=2166136261;

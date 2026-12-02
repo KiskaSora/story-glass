@@ -9,7 +9,7 @@ export function readDayCount(value) {
 export function readWorldMeta(line,world) {
     const parts=String(line??'').split('|').map(s=>s.trim());
     const counters={}, labels={met:/^(?:знакомы|acquainted|known each other|known)\s*:\s*/i,together:/^(?:вместе|together)\s*:\s*/i};
-    let name='',event,recognized=false;
+    let name='',event,eventSpecified=false,recognized=false;
     for(const part of parts){
         let found=false;
         for(const [key,re] of Object.entries(labels))if(re.test(part)){
@@ -21,7 +21,7 @@ export function readWorldMeta(line,world) {
         if(found)continue;
         const re=/^(?:важное событие|important event|turning point)\s*:\s*/i;
         if(re.test(part)){
-            recognized=true;
+            recognized=true; eventSpecified=true;
             const value=part.replace(re,'').trim();
             const match=/^(.*),\s*((?:(?:~|≈|около|примерно|about|approx\.?)\s*)?\d{1,8}\s*(?:дн\.?|день|дня|дней|days?))\s*(?:назад|ago)$/i.exec(value);
             if(match&&match[1].trim()){
@@ -30,7 +30,7 @@ export function readWorldMeta(line,world) {
             }else if(!/^(?:—|–|-|неизвестно|unknown)$/i.test(value)&&value)event={title:value,days:null,approx:false,world};
         }else if(!name&&!recognized)name=part;
     }
-    return recognized?{name,counters,event,world}:null;
+    return recognized?{name,counters,event,eventSpecified,world}:null;
 }
 export function anchorCounts(previous,counters,date) {
     const next={...previous,counts:{...previous?.counts}};

@@ -1494,3 +1494,11 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 .sg-root .sg-event-title {line-height:1.35; overflow-wrap:break-word; word-break:normal; white-space:normal;}
 .sg-root .sg-event-archive {margin-top:5px; padding:4px 0; min-width:0; max-width:100%;}
 .sg-root .sg-event-archive > summary {cursor:pointer; color:var(--sg-accent); font-size:.88em; overflow-wrap:break-word;}
+
+.sg-audit-report {border:1px solid var(--sg-line);border-radius:8px;padding:8px;min-width:0;max-width:100%;margin-bottom:8px;overflow-wrap:anywhere;}
+.sg-audit-state,.sg-audit-indicator {font-size:.82em;line-height:1.35;color:var(--sg-muted);margin:3px 0;}
+.sg-audit-indicator[hidden]{display:none!important;}
+.sg-audit-state[data-state=ok],.sg-audit-indicator[data-state=ok]{color:#79b88c;}
+.sg-audit-state[data-state=warn],.sg-audit-indicator[data-state=warn]{color:#e4a178;}
+.sg-audit-report .sg-diagnostics {min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+.sg-audit-report .sg-diagnostics dd{white-space:normal;overflow-wrap:anywhere;}
