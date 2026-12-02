@@ -1486,3 +1486,11 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 .sg-root[data-layout=standard] .sg-scene-field + .sg-scene-field {margin-top:5px;}
 .sg-root[data-layout=standard] .sg-scene-field-label {font-size:.8em; color:var(--sg-accent); margin-bottom:2px;}
 .sg-root[data-layout=standard] .sg-scene-field-value {white-space:pre-wrap; overflow-wrap:break-word; line-height:1.4;}
+
+/* Compact plot tracker. Historical unstructured logs stay collapsed. */
+.sg-root .sg-event-card {min-width:0; max-width:100%; padding:6px 0; border-bottom:1px solid var(--sg-line);}
+.sg-root .sg-event-status {font-size:.76em; color:var(--sg-accent); margin-bottom:2px;}
+.sg-root .sg-event-status[data-status=done], .sg-root .sg-event-status[data-status=cancelled] {opacity:.72;}
+.sg-root .sg-event-title {line-height:1.35; overflow-wrap:break-word; word-break:normal; white-space:normal;}
+.sg-root .sg-event-archive {margin-top:5px; padding:4px 0; min-width:0; max-width:100%;}
+.sg-root .sg-event-archive > summary {cursor:pointer; color:var(--sg-accent); font-size:.88em; overflow-wrap:break-word;}

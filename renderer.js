@@ -54,6 +54,7 @@ import { SGData } from './data.js';
 import { reconcileRaw } from './dom.js';
 import { instructionMarker, messageFingerprint, recoveryBlocks, missingParts, removeDuplicateRoots } from './reliability.js';
 import { stateKinds, stateLine } from './modules.js';
+import { eventLabels } from './events.js';
 import { injectPrompt } from './prompt.js';
 import { loveData, loveScore, isAffinity, storyDay, duration, labels as relationLabels, milestones } from './relationships.js';
 
@@ -1287,9 +1288,33 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
                 panel.append(b);
             }
         }
-        else if (v.tab === 'events' || v.tab === 'chat') {
-            panel.append(section(v.tab === 'events' ? 'События' : 'Сообщения'));
-            const list = s.history.filter(x => x.kind === v.tab || (v.tab === 'chat' && x.kind === 'events' && /чат|сообщен|приглаш|звон|LINE|message|chat/i.test(x.text)));
+        else if (v.tab === 'events') {
+            panel.append(section('Сюжетные события'));
+            const snapshot=s.eventSnapshot?.()??{active:[],completed:[],legacy:[]};
+            const eventCard=e=>{
+                const card=E('div','sg-event-card');
+                const status=E('div','sg-event-status',eventLabels[e.status]);
+                status.dataset.status=e.status;
+                card.append(status,E('div','sg-event-title',e.title));
+                if(e.deadline)card.append(label('Срок: '+e.deadline));
+                return card;
+            };
+            for(const event of snapshot.active.slice(0,3))panel.append(eventCard(event));
+            if(!snapshot.active.length)panel.append(label('Нет активных сюжетных событий.'));
+            const archive=(title,entries,render)=>{
+                if(!entries.length)return;
+                const details=E('details','sg-event-archive');
+                details.append(E('summary','',title+' · '+entries.length));
+                for(const entry of entries)details.append(render(entry));
+                panel.append(details);
+            };
+            archive('Другие активные',snapshot.active.slice(3),eventCard);
+            archive('Завершённые и отменённые',snapshot.completed.slice(0,20),eventCard);
+            archive('Старые записи (до 30)',snapshot.legacy,e=>E('div',legacy?'lhc-event':'sg-box',e.text));
+        }
+        else if (v.tab === 'chat') {
+            panel.append(section('Сообщения'));
+            const list = s.history.filter(x => x.kind === 'chat' || (x.kind === 'events' && !x.text.includes('|') && /чат|сообщен|приглаш|звон|LINE|message|chat/i.test(x.text)));
             for (const e of list.slice(-15).reverse())
                 panel.append(E('div', legacy ? 'lhc-event' : 'sg-box', e.text));
             if (!list.length)

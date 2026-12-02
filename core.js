@@ -5,6 +5,7 @@ import { fullPrompt } from './prompt.js';
 import { uniqueTransliterated } from './names.js';
 import { eventLine, advanceTimeline } from './relationships.js';
 import { stateKinds, stateLine, extraInstructions } from './modules.js';
+import { eventSnapshot } from './events.js';
 import { recoveryBlocks, chooseBlockSources, instructionMarker } from './reliability.js';
 import { storyDay } from './relationships.js';
 
@@ -399,7 +400,7 @@ const SGCore = (() => {
             }
             for (const kind of ['events', 'chat', 'inventory', 'money', 'health']) {
                 for (const text of parsed[kind]) {
-                    if (!history.slice(-5).some(item => item.kind === kind && item.text === text)) {
+                    if (kind === 'events' || !history.slice(-5).some(item => item.kind === kind && item.text === text)) {
                         history.push({ kind, text, i });
                     }
                 }
@@ -424,6 +425,9 @@ const SGCore = (() => {
                         if(atIndex>=0)rows.push({...timeline[atIndex].value,i:timeline[atIndex].i});
                     }
                     return rows;
+                },
+                eventSnapshot() {
+                    return eventSnapshot(history.slice(0,upperBound(history,i)));
                 },
                 get history() {
                     const end = upperBound(history, i);
@@ -565,7 +569,7 @@ const SGCore = (() => {
             lines.push('[' + s.world + '] ' + w.map(x => x || '—').join(' | '));
         if (m.clothes || m.pose || m.mood) {
             lines.push('[' + s.people + '] One line per physically present character: Name | ' + (m.mood ? 'visible emotional state and expression' : '—') + ' | ' + (m.clothes ? 'complete outfit, footwear, accessories, hairstyle, makeup' : '—') + ' | ' + (m.pose ? 'exact current pose, spatial position, physical contact, held objects' : '—') + '.');
-            lines.push('Include the player and children when present. Preserve established visual details; no “same as before”. Do not invent player actions or appearance. Separate parallel scenes with separate world and character sections. Use compact phrases. Give main characters, {{user}}, children and recurring cast complete visual detail in each enabled field; concise phrasing for incidental NPCs must not discard established details.');
+            lines.push('Include the player and children when present. Preserve established visual details; no “same as before”. Do not invent player actions or appearance. Separate parallel scenes with separate world and character sections. Use compact phrases. Give main characters, {{user}}, children and recurring cast complete visual detail in each enabled field; concise phrasing for incidental NPCs must not discard established details. For model-controlled NPCs only, creatively establish missing concrete outfits, footwear, accessories, hairstyle and makeup consistent with canon and scene, then preserve them. Never invent player details. Prioritize the visual fields over the optional event log.');
         }
         if (m.stats && cfg.metrics.length) {
             lines.push('[' + s.stats + '] Only meaningful numeric changes, separated by semicolons: Name:metric_id:+1; Name:metric_id:-1; Name:metric_id:=20 (absolute). Metrics: ' + cfg.metrics.map(x => x.id + ' (' + x.name + ', ' + x.min + '..' + x.max + ', start ' + x.initial + ')').join('; ') + '. Do not assign romantic metrics to children.');
