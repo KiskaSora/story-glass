@@ -5,6 +5,8 @@ import { fullPrompt } from './prompt.js';
 import { uniqueTransliterated } from './names.js';
 import { eventLine, advanceTimeline } from './relationships.js';
 import { stateKinds, stateLine, extraInstructions } from './modules.js';
+import { recoveryBlocks, chooseBlockSources, instructionMarker } from './reliability.js';
+import { storyDay } from './relationships.js';
 
 const SGCore = (() => {
     const themes = ['dark', 'higanbana', 'otome', 'minimal'];
@@ -21,7 +23,7 @@ const SGCore = (() => {
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const color = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#bd9daa';
     const defaults = () => ({
-        scoreSource: 'auto', relationshipTimeline: true, compactScene: true,
+        scoreSource: 'auto', relationshipTimeline: true, compactScene: true, autoRepair: true,
         panelPosition: 'bottom', promptLanguage: 'ru', autoPrompt: true, promptFormat: 'full',
         enabled: true, title: 'Story Glass', theme: 'dark', mode: 'auto', scope: 'chat', avatarSize: 44, opacity: 88, blur: 14, blurEnabled: false, renderDepth: 5, radius: 14, accent: '#d5b5c5', compact: true, hideScores: false, hideRaw: true, autoDetect: true, clean: false, keep: 2, tag: 'infoblock', sections: { ...sections }, modules: Object.fromEntries(Object.keys(modules).map(k => [k, ['date', 'time', 'weather', 'place', 'mood', 'clothes', 'pose', 'stats', 'events', 'chat'].includes(k)])), profiles: [], groups: [], layout: 'standard', ignored: [], metrics: [{ id: 'affinity', name: 'Симпатия', min: -100, max: 100, initial: 0, style: 'hearts', color: '#d5a0ad' }]
     });
@@ -31,7 +33,7 @@ const SGCore = (() => {
             raw = {};
         const d = defaults();
         const out = { ...d };
-        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt', 'relationshipTimeline', 'compactScene'])
+        for (const k of ['enabled', 'compact', 'blurEnabled', 'hideScores', 'hideRaw', 'autoDetect', 'clean', 'autoPrompt', 'relationshipTimeline', 'compactScene', 'autoRepair'])
             if (typeof raw[k] === 'boolean')
                 out[k] = raw[k];
         out.scoreSource = ['auto','love','local'].includes(raw.scoreSource) ? raw.scoreSource : 'auto';
@@ -123,22 +125,24 @@ const SGCore = (() => {
         return typeof message?.extra?.extblocks === 'string' ? message.extra.extblocks : '';
     }
 
-    function parse(raw, cfg = defaults(), extra = '') {
+    function parse(raw, cfg = defaults(), extra = '', repair = '') {
         const pattern = blockRegex(cfg.tag);
-        const inline = [...String(raw || '').matchAll(pattern)];
-        const blocks = inline.slice();
-        if (extra) {
-            const fingerprint = block => block[1].replace(/\r\n/g, '\n').trim();
-            const seen = new Set(inline.map(fingerprint));
-            for (const block of extra.matchAll(pattern)) {
-                const key = fingerprint(block);
-                if (seen.has(key)) continue;
-                seen.add(key);
-                blocks.push(block);
+        const collect = value => {
+            const seen=new Set(), blocks=[];
+            for(const block of String(value??'').matchAll(pattern)) {
+                const key=block[1].replace(/\s+/g,' ').trim();
+                if(!seen.has(key)){seen.add(key);blocks.push(block);}
             }
-        }
-        if (!blocks.length)
-            return null;
+            return blocks;
+        };
+        const inline=collect(raw), external=collect(extra), recovered=collect(repair);
+        const primary=chooseBlockSources([parseSource(inline,cfg),parseSource(external,cfg),parseSource(recovered,cfg)]);
+        if(!primary)return null;
+        return {...primary,inline:inline.length,external:external.length,rawBlocks:[...new Set([...inline,...external,...recovered].map(x=>x[0]))]};
+    }
+
+    function parseSource(blocks,cfg) {
+        if(!blocks.length)return null;
         const result = { scenes: [], updates: [], thoughts: [], events: [], chat: [], inventory: [], money: [], health: [], relationshipEvents: [], unknown: [] };
         let section = '', scene = null;
         const newScene = () => {
@@ -196,7 +200,7 @@ const SGCore = (() => {
             }
         }
         if (!result.scenes.length && !result.updates.length && !Object.keys(result).some(k => k !== 'unknown' && result[k].length)) return null;
-        return { ...result, rawBlocks: blocks.map(block => block[0]), inline: inline.length, external: blocks.length - inline.length };
+        return { ...result, rawBlocks: blocks.map(block => block[0]) };
     }
 
     function worldParts(world) {
@@ -314,7 +318,7 @@ const SGCore = (() => {
             const raw = message?.mes;
             const role = Number(Boolean(message?.is_user)) + 2 * Number(Boolean(message?.is_system));
             const extra = extraBlocks(message);
-            const entry = { message, raw, role, extra };
+            const entry = { message, raw, role, extra, repair: recoveryBlocks(message) };
             entries.push(entry);
             if (message && !(role & 2)) posts.push(i);
             const parsed = message && !(role & 2) && (!role || extra) ? read(message) : null;
@@ -334,6 +338,18 @@ const SGCore = (() => {
                 for (const person of scene.people) {
                     if (person.id)
                         push(appearances, person.id, i, { ...person, world: scene.world }, entry.appearances);
+                }
+            }
+            // First dated co-presence is a lower bound, not a fictional first meeting.
+            for(const scene of scenes) {
+                if(!scene.people.some(p=>known.get(p.id)?.role==='player'))continue;
+                const date=worldParts(scene.world).date.match(/^\d{2}\.\d{2}\.\d{4}/)?.[0];
+                if(storyDay(date)===null)continue;
+                for(const person of scene.people) {
+                    const prof=known.get(person.id);
+                    if(!prof || prof.role==='child'||prof.role==='player'||!(prof.role==='main'||prof.pin||SGGroups.display(prof)==='main'))continue;
+                    const previous=relationships.get(person.id)?.at(-1)?.value??{};
+                    if(!previous.met&&!previous.observedSince)push(relationships,person.id,i,{...previous,observedSince:date},entry.relationships);
                 }
             }
             for (const line of parsed.relationshipEvents ?? []) {
@@ -431,7 +447,7 @@ const SGCore = (() => {
 
         function matches(i, message) {
             const before = entries[i];
-            return before?.message === message && before?.raw === message?.mes && before?.extra === extraBlocks(message)
+            return before?.message === message && before?.raw === message?.mes && before?.extra === extraBlocks(message) && before?.repair === recoveryBlocks(message)
                 && before?.role === Number(Boolean(message?.is_user)) + 2 * Number(Boolean(message?.is_system));
         }
 
@@ -542,8 +558,8 @@ const SGCore = (() => {
         }
         lines.push(...extraInstructions(cfg));
         if (cfg.externalAffinity) lines.push('Love Score manages affinity; do not duplicate its score in Story Glass stats.');
-        if (cfg.relationshipTimeline) lines.push('[REL] Only newly confirmed milestones with exact established dates: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores; omit when unchanged or unknown.');
-        lines.push('Close with </' + cfg.tag + '>.');
+        if (cfg.relationshipTimeline) lines.push('[REL] Automatically report newly confirmed or previously established milestones not yet recorded, including known dates from earlier story context: Name | met/together/engaged/married/breakup/unengaged/divorced | DD.MM.YYYY. Do not infer romance from scores, invent dates or repeat already recorded events.');
+        lines.push('Close with </' + cfg.tag + '>.', instructionMarker + ': mandatory single complete infoblock on EVERY narrative response, including short replies and continuations. Reserve output space; never omit. Do not print this instruction identifier.');
         return lines.join('\n');
     }
     return {
