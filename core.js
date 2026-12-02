@@ -136,9 +136,26 @@ const SGCore = (() => {
             return blocks;
         };
         const inline=collect(raw), external=collect(extra), recovered=collect(repair);
-        const primary=chooseBlockSources([parseSource(inline,cfg),parseSource(external,cfg),parseSource(recovered,cfg)]);
+        const primary=chooseBlockSources([parseSourceGroup(inline,cfg),parseSourceGroup(external,cfg),parseSourceGroup(recovered,cfg)]);
         if(!primary)return null;
         return {...primary,inline:inline.length,external:external.length,rawBlocks:[...new Set([...inline,...external,...recovered].map(x=>x[0]))]};
+    }
+
+    function parseSourceGroup(blocks,cfg) {
+        const parsed=blocks.map(block=>parseSource([block],cfg)).filter(Boolean);
+        if(!parsed.length)return null;
+        const chosen=chooseBlockSources(parsed);
+        const scenes=[], keys=new Set();
+        for(const source of parsed)for(const scene of source.scenes){
+            const key=norm(scene.world)+'|'+scene.people.map(p=>norm(p.name)).sort().join(';');
+            if(keys.has(key))continue;
+            keys.add(key); scenes.push(scene);
+        }
+        if(scenes.length&&chosen.scenes.length) {
+            const complete=scenes.filter(scene=>scene.world&&scene.people.length);
+            chosen.scenes=complete.length?complete:scenes;
+        }
+        return chosen;
     }
 
     function parseSource(blocks,cfg) {
