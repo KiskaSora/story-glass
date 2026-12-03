@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../style.css"><title>Mobile wrappers regression</title>
+<style>
+#chat .mes_text div {min-height:130px;white-space:nowrap;}
+#chat .mes_text .sg-root {height:500px;min-height:500px;}
+#chat .mes_text .sg-panel {display:block!important;min-height:300px!important;}
+#chat .mes_text .sg-source-hidden {min-height:300px;}
+</style>
+<div id="chat"><div class="mes"><div class="mes_text" id="target"></div></div></div><pre id="result"></pre>
+<script type="module">
+import {reconcileRaw} from '../dom.js';
+const target=document.querySelector('#target'), result=document.querySelector('#result');
+const root=document.createElement('div');root.className='sg-root';root.dataset.layout='standard';
+root.innerHTML='<div class="sg-card-head sg-grow"><div class="sg-title">Story Glass</div><div class="sg-card-meta">26 октября 2024 года · поздний вечер · холодный ветер</div></div><div class="sg-footer"><div class="sg-location">Очень длинное название места в Метрополисе</div><div class="sg-tabs"><button>⌄</button></div></div><div class="sg-panel"></div>';
+let n=0;function check(value,label){if(!value)throw Error(label);n++;}
+const body='[В] 26.10.2024 | 20:00 | дождь | дом\n[С]\nClark | спокоен | пальто | стоит',raw='<infoblock>'+body+'</infoblock>';
+const widget={target,root,hiddenNodes:[]};
+function mount(html){reconcileRaw(widget,false,'infoblock');target.innerHTML=html;target.append(root);}
+mount('<div id="wrap"><p><infoblock>'+body+'</infoblock></p><br></div><p id="story">Story stays.</p>');
+reconcileRaw(widget,true,'infoblock',[raw]);
+check(getComputedStyle(target.querySelector('#wrap')).display==='none','native wrapper collapse');
+check(!target.querySelector('#story').classList.contains('sg-source-hidden'),'story stays');
+reconcileRaw(widget,false,'infoblock');check(!target.querySelector('#wrap').classList.contains('sg-source-hidden'),'restore');
+mount('<div id="wrap"><p>'+body+'</p></div><p id="story">Story stays.</p>');
+reconcileRaw(widget,true,'infoblock',[raw]);check(target.querySelector('#wrap').classList.contains('sg-source-hidden'),'stripped wrapper collapse');
+const watcher=new MutationObserver(()=>{});watcher.observe(target,{attributes:true,childList:true,subtree:true});reconcileRaw(widget,true,'infoblock',[raw]);check(watcher.takeRecords().length===0,'idempotent');watcher.disconnect();
+target.querySelector('#wrap').append(document.createTextNode('New narrative'));reconcileRaw(widget,true,'infoblock',[raw]);check(!target.querySelector('#wrap').classList.contains('sg-source-hidden'),'new narrative restores ancestor');
+mount('<div id="wrap"><infoblock>'+body+'</infoblock><button>Foreign widget</button></div>');
+reconcileRaw(widget,true,'infoblock',[raw]);check(!target.querySelector('#wrap').classList.contains('sg-source-hidden'),'foreign control stays');
+for(const width of [240,280,320,360,480]){
+ target.style.width=width+'px';
+ check(root.getBoundingClientRect().width<=width+1,'width '+width);
+ check(root.scrollWidth<=root.clientWidth+1,'no overflow '+width);
+ check(root.getBoundingClientRect().height<500,'no stretch '+width);
+ check(root.querySelector('.sg-panel').getBoundingClientRect().height===0,'no empty panel '+width);
+}
+result.textContent=n+' checks passed';
+</script>

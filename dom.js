@@ -68,6 +68,29 @@ function confirmedRanges(widget, tag, rawBlocks, native) {
     return ranges;
 }
 
+// Collapse only ancestors consisting entirely of confirmed source nodes and
+// formatting whitespace. Never hide a narrative, image, control or foreign widget.
+export function sourceOnlyWrappers(target, confirmed) {
+    const allowed = new Set(['p','div','section','article','span','blockquote','b','strong','i','em','u','s','small','mark']);
+    const safe = node => {
+        if (confirmed.has(node)) return true;
+        if (node.nodeType === 3) return !compact(node.data);
+        if (node.nodeType === 8) return true;
+        if (node.nodeType !== 1) return false;
+        if (node.localName === 'br' || node.localName === 'wbr') return true;
+        if (!allowed.has(node.localName) || node.matches('.sg-root,[role],[tabindex],[contenteditable],[data-sg-raw-fragment]')) return false;
+        return Array.from(node.childNodes).every(safe);
+    };
+    const wrappers = new Set();
+    for (const node of confirmed) {
+        for (let parent=node.parentElement; parent && parent!==target && target.contains(parent); parent=parent.parentElement) {
+            if (!allowed.has(parent.localName) || !safe(parent)) break;
+            wrappers.add(parent);
+        }
+    }
+    return wrappers;
+}
+
 function unwrap(node) {
     node.classList.remove(marker);
     if (node.hasAttribute(fragment)) node.replaceWith(...node.childNodes);
@@ -108,18 +131,9 @@ export function reconcileRaw(widget, hide, tag, rawBlocks=[]) {
         }
     }
     const next=new Set([...native,...fragments]);
-    // Hide empty-looking paragraphs when their entire visible content is a matched block.
-    // Never hide a paragraph containing an image, control or unmatched narrative text.
-    for(const span of fragments) {
-        const paragraph=span.closest('p');
-        if(!paragraph || !target.contains(paragraph) || paragraph.querySelector('img,video,audio,iframe,canvas,svg,button,input,select,textarea,hr,.sg-root')) continue;
-        const walker=target.ownerDocument.createTreeWalker(paragraph,4);
-        let textNode, safe=true;
-        while((textNode=walker.nextNode())) {
-            if(compact(textNode.data) && !fragments.has(textNode.parentElement) && !native.some(n=>n.contains(textNode))) {safe=false;break;}
-        }
-        if(safe) next.add(paragraph);
-    }
+    // Hiding only the innermost tag leaves padding/min-height on host wrappers.
+    // Re-evaluate on every pass so wrappers containing newly rendered story text recover.
+    for (const wrapper of sourceOnlyWrappers(target,next)) next.add(wrapper);
     for(const node of widget.hiddenNodes??[]) if(!next.has(node)) node.classList.remove(marker);
     for(const node of next) if(!node.classList.contains(marker)) node.classList.add(marker);
     widget.hiddenNodes=[...next];

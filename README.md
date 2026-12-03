@@ -127,3 +127,8 @@ Story Glass скрывает как исходные HTML-теги, так и т
 Вверху вкладки «Настройки» отображается версия, состояние подстановки, проверка полного текста инструкции в собранном запросе (для Chat Completion также финальные параметры), резервная подстановка и результат последнего сюжетного ответа. Отсутствие инфоблока отличено от данных ExtBlocks. Для Text Completion добавлена проверка события GENERATE_AFTER_COMBINE_PROMPTS и резервная подстановка перед исходным промптом, с сохранением завершающего маркера ассистента. Никаких дополнительных генераций. Проверка относится к наблюдаемым параметрам в браузере, не к подтверждению приёма сервером. Отдельно проверяются визуальные данные, одежда, счётчики, важное событие и мысли. При отсутствии событий генерации статус остаётся непроверенным.
 
 Диагностика результата учитывает только собственный инфоблок сюжетного ответа. ExtBlocks показывается отдельной строкой; несколько блоков в одном ответе считаются нарушением формата. Для проверки текстового запроса поддерживается также событие GENERATE_AFTER_COMBINE_PROMPTS; при резервной подстановке исходный завершающий маркер сохраняется.
+
+
+### 0.8.2 — mobile sizing and raw wrappers
+
+Story Glass message cards resist theme-imposed height/stretch and nowrap; the metadata and location wrap within available space. Empty detail panels occupy no space. When hiding confirmed source blocks, purely formatting ancestors are collapsed too, but story text, controls, and foreign widgets are preserved. Changes are display-only and reversible. This patch does not modify third-party regex templates or other extensions.

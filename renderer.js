@@ -959,15 +959,18 @@ function startStoryGlass(host, runnerWindow = null, runnerCss = '') {
             renderLegacy(v);
             return;
         }
-        const top = E('div', 'sg-grow');
+        const top = E('div', 'sg-grow sg-card-head');
         top.append(E('div', 'sg-title', cfg.title));
         const auditLine=E('div','sg-audit-indicator');
         auditLine.dataset.sgAuditMessage=v.target.closest('.mes[mesid]')?.getAttribute('mesid')??'';
         top.append(auditLine);
         const w = C.worldParts(s.scenes.at(-1)?.world);
         const time = ['date', 'time', 'weather'].filter(k => cfg.modules[k]).map(k => w[k]).filter(Boolean).join(' · ');
-        if (time)
-            top.append(note(time));
+        if (time) {
+            const metadata = note(time);
+            metadata.classList.add('sg-card-meta');
+            top.append(metadata);
+        }
         if(cfg.modules.events&&s.turningPoint){
             const event=s.turningPoint;
             const line=note('Важное событие: '+event.title+' · '+turningPointText(event,w.date));

@@ -1,5 +1,5 @@
 import { instructionMarker, visualComplete } from './reliability.js';
-export const auditVersion = '0.8.1';
+export const auditVersion = '0.8.2';
 const normalized=s=>String(s??'').replace(/\s+/g,' ').trim();
 const contentOf=m=>typeof m?.content==='string'?m.content:Array.isArray(m?.content)?m.content.filter(p=>p?.type==='text').map(p=>p.text??'').join('\n'):'';
 export function inspectPrompt(data,expected,player='') {

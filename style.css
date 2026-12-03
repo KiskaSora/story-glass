@@ -1502,3 +1502,70 @@ dialog.sg-settings-overlay::backdrop { background: transparent !important; }
 .sg-audit-state[data-state=warn],.sg-audit-indicator[data-state=warn]{color:#e4a178;}
 .sg-audit-report .sg-diagnostics {min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
 .sg-audit-report .sg-diagnostics dd{white-space:normal;overflow-wrap:anywhere;}
+
+/* SG mobile/layout: override host stretch rules only for our own message widgets. */
+#chat .mes .mes_text .sg-root {
+    box-sizing:border-box!important;
+    position:relative!important;
+    display:block!important;
+    flex:0 0 auto!important;
+    align-self:stretch!important;
+    width:auto!important;
+    min-width:0!important;
+    max-width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+}
+#chat .mes .mes_text .sg-root :is(.sg-card-head,.sg-card-meta,.sg-footer,.sg-location,.sg-tabs,.sg-tab-actions,.lhc-top,.lhc-bottom,.lhc-place,.lhc-tabs,.sg-panel,.lhc-panel) {
+    box-sizing:border-box!important;
+    min-width:0!important;
+    min-height:0!important;
+    max-width:100%!important;
+    height:auto!important;
+    max-height:none!important;
+    position:static!important;
+    transform:none!important;
+}
+#chat .mes .mes_text .sg-root .sg-card-head {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:2px;
+    width:100%!important;
+}
+#chat .mes .mes_text .sg-root :is(.sg-card-meta,.sg-location,.lhc-place,.lhc-sub) {
+    white-space:normal!important;
+    word-break:normal!important;
+    overflow-wrap:break-word!important;
+    text-overflow:clip!important;
+    overflow:visible!important;
+}
+#chat .mes .mes_text .sg-root .sg-footer {
+    display:flex!important;
+    flex-wrap:wrap!important;
+    align-items:center;
+    justify-content:space-between;
+}
+#chat .mes .mes_text .sg-root .sg-location {flex:1 1 12em!important;min-width:min(100%,12em)!important;}
+#chat .mes .mes_text .sg-root .lhc-top {display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;}
+#chat .mes .mes_text .sg-root .lhc-top > :first-child {min-width:0!important;}
+#chat .mes .mes_text .sg-root .lhc-bottom {display:flex!important;flex-wrap:wrap!important;}
+#chat .mes .mes_text .sg-root .lhc-place {flex:1 1 12em!important;min-width:min(100%,12em)!important;}
+#chat .mes .mes_text .sg-root .lhc-tabs {flex:0 1 auto!important;flex-wrap:wrap!important;}
+#chat .mes .mes_text .sg-root :is(.sg-panel,.lhc-panel):empty,
+#chat .mes .mes_text .sg-root [hidden] {
+    display:none!important;
+    height:0!important;
+    min-height:0!important;
+    padding:0!important;
+    margin:0!important;
+    border:0!important;
+}
+#chat .mes .mes_text .sg-source-hidden {
+    display:none!important;
+    min-height:0!important;
+    height:0!important;
+    margin:0!important;
+    padding:0!important;
+    border:0!important;
+}
